@@ -67,6 +67,53 @@ def client_ip(request):
         return None
 
 
+def sanitize_for_audit(data: dict) -> dict:
+    """
+    Remove or mask sensitive information from audit log entries
+    
+    Sensitive fields removed:
+    - Passwords and credentials
+    - Personal identifiable information (phone, personal email)
+    - Financial information (salary, bank account, amounts)
+    - Government IDs (Aadhar, PAN)
+    """
+    if not isinstance(data, dict):
+        return data
+    
+    SENSITIVE_FIELDS = {
+        'password', 'password_hash', 'temporary_password', 'current_password', 'new_password',
+        'phone', 'personal_email', 'mobile', 'contact_number',
+        'salary', 'compensation', 'bank_account', 'account_number', 'ifsc',
+        'aadhar', 'aadhar_number', 'pan_number', 'pan', 'passport',
+        'scholarship_amount', 'grant_amount', 'package_lpa', 'stipend_amount',
+        'totp_secret', 'api_key', 'secret_key', 'token'
+    }
+    
+    # Create sanitized copy
+    sanitized = {}
+    for key, value in data.items():
+        lower_key = key.lower()
+        
+        # Remove sensitive fields entirely
+        if any(sensitive in lower_key for sensitive in SENSITIVE_FIELDS):
+            sanitized[key] = '[REDACTED]'
+            continue
+        
+        # Mask email addresses (keep prefix, hide domain)
+        if 'email' in lower_key and isinstance(value, str) and '@' in value:
+            prefix = value.split('@')[0]
+            sanitized[key] = f'{prefix}@***'
+            continue
+        
+        # Recursively sanitize nested dicts
+        if isinstance(value, dict):
+            sanitized[key] = sanitize_for_audit(value)
+        else:
+            sanitized[key] = value
+    
+    return sanitized
+
+
 async def audit_context(conn, request, staff, role_id=None, reason=None):
     for name, value in (
         ('staff_id', staff.id), ('role_id', role_id), ('reason', reason),
@@ -77,7 +124,13 @@ async def audit_context(conn, request, staff, role_id=None, reason=None):
 
 
 async def audit(conn, request, action, staff=None, role_id=None, row=None, **changes):
+    """Log audit entry with sensitive data sanitization"""
     record = row or {}
+    
+    # Sanitize old and new values to remove sensitive data
+    old_value = sanitize_for_audit(changes.get('old')) if changes.get('old') else None
+    new_value = sanitize_for_audit(changes.get('new')) if changes.get('new') else None
+    
     await conn.execute('''INSERT INTO audit_log
         (action,user_id,role_id,type_id,record_reference,school_id,department_id,academic_year_id,
          ip_address,device_or_browser,session_id,field_changed,old_value,new_value,status_before,status_after)
@@ -85,4 +138,4 @@ async def audit(conn, request, action, staff=None, role_id=None, row=None, **cha
         action, staff.id if staff else changes.get('user_id'), role_id, record.get('type_id'), record.get('id'),
         record.get('school_id'), record.get('department_id'), record.get('academic_year_id'),
         client_ip(request), request.headers.get('user-agent', '')[:512], staff.session_id if staff else None,
-        changes.get('field'), changes.get('old'), changes.get('new'), changes.get('before'), changes.get('after'))
+        changes.get('field'), old_value, new_value, changes.get('before'), changes.get('after'))

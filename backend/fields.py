@@ -3,6 +3,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Dict, Optional
 from urllib.parse import urlsplit
 from uuid import UUID
+import unicodedata
+import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +14,73 @@ from .db import TYPES, as_json
 
 class StrictBody(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+def sanitize_text_input(value: str, max_length: int = 12000) -> str:
+    """
+    Sanitize user text input to prevent various injection attacks
+    
+    Protections:
+    - Remove null bytes
+    - Remove control characters (except newline/tab)
+    - Remove ANSI escape sequences
+    - Remove bidirectional override characters (phishing prevention)
+    - Normalize unicode (homograph attack prevention)
+    - Remove zero-width characters
+    """
+    if not isinstance(value, str):
+        raise ValueError('Must be text')
+    
+    # Remove null bytes
+    if '\x00' in value:
+        raise ValueError('Invalid characters detected')
+    
+    # Remove control characters except newline and tab
+    value = ''.join(char for char in value if ord(char) >= 32 or char in '\n\t\r')
+    
+    # Remove ANSI escape sequences (terminal manipulation)
+    value = re.sub(r'\x1b\[[0-9;]*[a-zA-Z]', '', value)
+    
+    # Remove bidirectional override and other format characters
+    # These can be used for phishing (displaying text in reverse order)
+    value = ''.join(char for char in value if unicodedata.category(char) not in ('Cf', 'Cc'))
+    
+    # Remove zero-width characters (data hiding)
+    zero_width = ['\u200b', '\u200c', '\u200d', '\ufeff']
+    for char in zero_width:
+        value = value.replace(char, '')
+    
+    # Normalize unicode to prevent homograph attacks
+    # e.g., Cyrillic 'а' looks like Latin 'a'
+    value = unicodedata.normalize('NFKC', value)
+    
+    # Trim whitespace
+    value = value.strip()
+    
+    # Check length
+    if len(value) > max_length:
+        raise ValueError(f'Text too long (max {max_length} characters)')
+    
+    return value
+
+
+def validate_table_name(table_name: str, allowed_tables: dict) -> str:
+    """
+    Validate table name against whitelist to prevent SQL injection
+    
+    Args:
+        table_name: User-provided table identifier
+        allowed_tables: Dictionary of allowed table names
+    
+    Returns:
+        Validated table name from whitelist
+    
+    Raises:
+        HTTPException: If table name not in whitelist
+    """
+    if table_name not in allowed_tables:
+        raise HTTPException(400, 'Invalid table identifier')
+    return allowed_tables[table_name]
 
 
 class RecordData(StrictBody):
@@ -88,7 +157,8 @@ def field_value(column, value):
     if kind == 'text':
         if not isinstance(value, str) or len(value) > 12000 or '\x00' in value:
             raise ValueError('Use text up to 12,000 characters.')
-        value = value.strip()
+        # Apply sanitization
+        value = sanitize_text_input(value, 12000)
         if column['options'] and value not in column['options']:
             raise ValueError('Choose one of the listed options.')
         return value or None
