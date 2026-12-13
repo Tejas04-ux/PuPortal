@@ -323,6 +323,7 @@ export default function Workspace({
                   onExportCsv={() => {}}
                   isRealUser={Boolean(token && !token.startsWith('demo-'))}
                   userStaff={staff}
+                  token={token}
                 />
               )}
 
