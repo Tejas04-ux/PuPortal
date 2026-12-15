@@ -65,7 +65,7 @@ export async function apiResponse(path: string, token = '', options: RequestInit
   if (token.startsWith('demo-') || token.startsWith('real-')) {
     const isRealUser = token.startsWith('real-')
     const activeRecords = isRealUser ? liveRealRecords : liveDemoRecords
-    const parsedUrl = new URL(path, 'http://localhost:3000')
+    const parsedUrl = new URL(path, 'http://127.0.0.1:8000')
     const pathname = parsedUrl.pathname
     const searchParams = parsedUrl.searchParams
 

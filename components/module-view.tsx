@@ -23,9 +23,11 @@ import type { RecordType } from './accreditation-dictionary'
 import { FieldDictionary } from './accreditation-dictionary'
 import { shared } from '@/lib/modules'
 import { DEMO_RECORDS } from '@/lib/mock-demo-data'
-import type { RecordDetail } from '@/lib/accreditation-api'
+import { api, apiResponse, downloadFile, errorMessage } from '@/lib/accreditation-api'
+import type { Directory, RecordDetail, RecordRow } from '@/lib/accreditation-api'
 
 interface ModuleViewProps {
+  token: string
   record: RecordType
   categoryName?: string
   academicYear?: string
@@ -37,6 +39,7 @@ interface ModuleViewProps {
 
 export function ModuleView({
   record,
+  token,
   categoryName = 'Accreditation Module',
   academicYear = 'AY 2025-26',
   isRealUser = false,
@@ -54,26 +57,55 @@ export function ModuleView({
 
   // Initialize or re-sync records when record.id or isRealUser changes
   useEffect(() => {
-    if (isRealUser) {
-      // Real user account: strictly isolated from mock demo data!
+  let cancelled = false
+
+  async function loadRecords() {
+    if (isRealUser && (record.id === 1 || record.id === 5)) {
       try {
-        const stored = typeof window !== 'undefined' ? localStorage.getItem('pu_real_records') : null
+        const response = await api<{
+          items: RecordRow[]
+          has_more: boolean
+        }>(`/api/records?type_id=${record.id}&limit=100&offset=0`, token)
+
+        const details = await Promise.all(
+          response.items.map((item) =>
+            api<RecordDetail>(`/api/records/${item.id}`, token)
+          )
+        )
+
+        if (!cancelled) setModuleRecords(details)
+      } catch (error) {
+        if (!cancelled) {
+          setModuleRecords([])
+          setToastMessage(errorMessage(error))
+        }
+      }
+    } else if (isRealUser) {
+      try {
+        const stored = localStorage.getItem('pu_real_records')
         const list: RecordDetail[] = stored ? JSON.parse(stored) : []
-        const userRecords = list.filter((r) => r.type_id === record.id)
-        setModuleRecords(userRecords)
+        if (!cancelled) {
+          setModuleRecords(list.filter((r) => r.type_id === record.id))
+        }
       } catch {
-        setModuleRecords([])
+        if (!cancelled) setModuleRecords([])
       }
     } else {
-      // Demo guest access (Dr. Arvind Gokhale) only
-      const existing = DEMO_RECORDS.filter((r) => r.type_id === record.id)
-      setModuleRecords(existing)
+      setModuleRecords(DEMO_RECORDS.filter((r) => r.type_id === record.id))
     }
-    setSearchTerm('')
-    setStatusFilter('All')
-    setSelectedRecord(null)
-    setIsAddModalOpen(false)
-  }, [record.id, isRealUser])
+  }
+
+  void loadRecords()
+
+  setSearchTerm('')
+  setStatusFilter('All')
+  setSelectedRecord(null)
+  setIsAddModalOpen(false)
+
+  return () => {
+    cancelled = true
+  }
+}, [record.id, isRealUser, token])
 
   // Helper to persist changes to real records store
   const persistRealRecords = (updatedModuleList: RecordDetail[]) => {
@@ -172,58 +204,163 @@ export function ModuleView({
   }
 
   // Handle Add Record submit conforming to schema
-  const handleAddSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const formData = new FormData(e.currentTarget)
-    const newDetails: Record<string, unknown> = {}
+  const handleAddSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault()
 
-    record.columns.forEach((col) => {
-      const val = formData.get(col.key)
-      if (val !== null && val !== '') {
-        if (col.type === 'boolean') {
-          newDetails[col.key] = val === 'yes' || val === 'true'
-        } else if (col.type === 'smallint' || col.type === 'integer') {
-          newDetails[col.key] = Number(val)
-        } else {
-          newDetails[col.key] = String(val)
+  const formData = new FormData(e.currentTarget)
+  const newDetails: Record<string, unknown> = {}
+  const invalidJsonFields: string[] = []
+
+  record.columns.forEach((col) => {
+    const val = formData.get(col.key)
+
+    if (val !== null && val !== '') {
+      if (col.type === 'boolean') {
+        newDetails[col.key] = val === 'yes' || val === 'true'
+      } else if (col.type === 'smallint' || col.type === 'integer') {
+        newDetails[col.key] = Number(val)
+      } else if (col.type === 'jsonb') {
+        try {
+          newDetails[col.key] = JSON.parse(String(val))
+        } catch {
+          invalidJsonFields.push(col.key)
         }
+      } else {
+        newDetails[col.key] = String(val)
       }
-    })
-
-    const proofFile = formData.get('proof_file') as string
-    const statusVal = (formData.get('status') as 'Submitted' | 'Draft') || 'Submitted'
-    const remarksVal = (formData.get('remarks') as string) || ''
-    const deptVal = (formData.get('department') as string) || 'Computer Engineering (COMP)'
-    const progVal = (formData.get('programme') as string) || 'B.Tech Computer Engineering'
-
-    const newRecord: RecordDetail = {
-      id: `rec-${record.table.substring(0, 4)}-${Date.now().toString().slice(-4)}`,
-      type_id: record.id,
-      type_name: record.name,
-      academic_year_id: 1,
-      academic_year: academicYear,
-      school_id: userStaff?.school_id || 1,
-      school: 'School of Engineering',
-      department_id: userStaff?.department_id || 1,
-      department: deptVal,
-      programme_id: 1,
-      programme: progVal,
-      status: statusVal,
-      actions: ['view', 'export'],
-      proof: proofFile ? `https://pillai.edu.in/evidence/${proofFile}` : null,
-      remarks: remarksVal,
-      can_see_restricted: true,
-      evidence: proofFile ? { filename: proofFile } : null,
-      links: [],
-      details: newDetails,
     }
+  })
 
-    const updated = [newRecord, ...moduleRecords]
-    setModuleRecords(updated)
-    persistRealRecords(updated)
-    setIsAddModalOpen(false)
-    setToastMessage(`New record added successfully to ${record.name}.`)
+  if (record.id === 5 && !invalidJsonFields.includes('gender_wise_count')) {
+  const male = formData.get('gender_male')
+  const female = formData.get('gender_female')
+  const other = formData.get('gender_other')
+
+  if (male !== null || female !== null || other !== null) {
+    newDetails.gender_wise_count = {
+      male: Number(male || 0),
+      female: Number(female || 0),
+      other: Number(other || 0),
+    }
   }
+}
+  if (invalidJsonFields.length) {
+    setToastMessage(`Invalid JSON in: ${invalidJsonFields.join(', ')}`)
+    return
+  }
+
+  const proofFile = formData.get('proof_file')
+  const file = proofFile instanceof File && proofFile.size > 0
+    ? proofFile
+    : null
+
+  const statusVal = (formData.get('status') as string) || 'Submitted'
+  const remarksVal = String(formData.get('remarks') || '')
+
+  // Connect Modules 01 and 05 to the real backend.
+  if (isRealUser && (record.id === 1 || record.id === 5)) {
+    try {
+      if (file && file.size > 3 * 1024 * 1024) {
+        throw new Error('Evidence file must be under 3 MB.')
+      }
+
+      const directory = await api<Directory>('/api/directory', token)
+
+      const normalise = (value: string) =>
+        value.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+      const selectedYear = String(academicYear || '')
+        .replace(/\s*\(Current\)/i, '')
+        .trim()
+
+      const year = directory.years.find(
+        (item) => normalise(item.label) === normalise(selectedYear)
+      )
+
+      const school = directory.schools.find(
+        (item) => item.id === userStaff?.school_id
+      )
+
+      const departmentName = String(formData.get('department') || '')
+      const department = directory.departments.find(
+        (item) =>
+          item.school_id === school?.id &&
+          (
+            normalise(item.name) === normalise(departmentName) ||
+            normalise(departmentName).includes(normalise(item.name))
+          )
+      )
+
+      const programmeName = String(formData.get('programme') || '')
+      const programme = directory.programmes.find(
+        (item) =>
+          item.department_id === department?.id &&
+          normalise(item.name) === normalise(programmeName)
+      )
+
+      if (!year || !school || !department || !programme) {
+        throw new Error(
+          'Could not match the selected academic year, school, department or programme with the directory.'
+        )
+      }
+
+      const saved = await api<{ id: string }>('/api/records', token, {
+        method: 'POST',
+        body: JSON.stringify({
+          type_id: record.id,
+          academic_year_id: year.id,
+          school_id: school.id,
+          department_id: department.id,
+          programme_id: programme.id,
+          proof: null,
+          remarks: remarksVal,
+          details: newDetails,
+        }),
+      })
+
+      if (file) {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () =>
+            resolve(String(reader.result).split(',')[1] || '')
+          reader.onerror = () => reject(new Error('Could not read evidence file.'))
+          reader.readAsDataURL(file)
+        })
+
+        await api(`/api/records/${saved.id}/evidence`, token, {
+          method: 'PUT',
+          body: JSON.stringify({
+            filename: file.name,
+            content_type: file.type || 'application/pdf',
+            content_base64: base64,
+          }),
+        })
+      }
+
+      if (statusVal === 'Submitted') {
+        await api(`/api/records/${saved.id}/submit`, token, {
+          method: 'POST',
+        })
+      }
+
+      const freshRecord = await api<RecordDetail>(
+        `/api/records/${saved.id}`,
+        token
+      )
+
+      setModuleRecords((previous) => [freshRecord, ...previous])
+      setIsAddModalOpen(false)
+      setToastMessage('Record saved successfully.')
+      return
+    } catch (error) {
+      setToastMessage(errorMessage(error))
+      return
+    }
+  }
+
+  // Keep existing demo/local behaviour for other modules.
+  setToastMessage('Backend connection is not enabled for this module.')
+}
 
   // CSV Export of actual records
   const handleExportCsv = () => {
@@ -621,6 +758,7 @@ export function ModuleView({
 
                   {/* Schema fields dynamically generated */}
                   {record.columns.map((col, idx) => {
+                    if (record.id === 5 && col.key === 'gender_wise_count') return null
                     const label = record.fields[idx] || col.key
                     return (
                       <div key={col.key} className="module-form-group">
@@ -633,7 +771,37 @@ export function ModuleView({
                           )}
                         </label>
 
-                        {col.type === 'boolean' ? (
+                      {record.id === 5 && col.key === 'students_enrolled' ? (
+ <div
+  className="grid grid-cols-4 gap-2"
+  onInput={(e) => {
+    const form = e.currentTarget.closest('form')
+    const male = Number((form?.querySelector('[name="gender_male"]') as HTMLInputElement)?.value || 0)
+    const female = Number((form?.querySelector('[name="gender_female"]') as HTMLInputElement)?.value || 0)
+    const other = Number((form?.querySelector('[name="gender_other"]') as HTMLInputElement)?.value || 0)
+    const total = form?.querySelector('[name="students_enrolled"]') as HTMLInputElement | null
+    if (total) total.value = String(male + female + other)
+  }}
+>
+  {[
+    { name: 'gender_male', label: 'Male' },
+    { name: 'gender_female', label: 'Female' },
+    { name: 'gender_other', label: 'Other' },
+    { name: 'students_enrolled', label: 'Total' },
+  ].map((item) => (
+    <div key={item.name}>
+      <label className="module-form-label">{item.label}</label>
+      <input
+        type="number"
+        min="0"
+        name={item.name}
+        className="module-form-input"
+        readOnly={item.name === 'students_enrolled'}
+      />
+    </div>
+  ))}
+</div>
+) : col.type === 'boolean' ? (
                           <select name={col.key} className="module-form-select">
                             <option value="yes">Yes</option>
                             <option value="no">No</option>
@@ -651,7 +819,12 @@ export function ModuleView({
                           <input
                             type="number"
                             name={col.key}
-                            placeholder="e.g. 2025"
+                            readOnly={record.id === 5 && col.key === 'students_enrolled'}
+                            placeholder={
+  ['students_enrolled', 'students_attended', 'students_completed', 'students_certified'].includes(col.key)
+    ? 'e.g. 30'
+    : 'e.g. 2025'
+}
                             className="module-form-input"
                           />
                         ) : col.type === 'date' ? (
@@ -670,15 +843,16 @@ export function ModuleView({
 
                   {/* Proof Attachment */}
                   <div className="module-form-group">
-                    <label className="module-form-label">Proof Document Filename (PDF)</label>
-                    <input
-                      type="text"
-                      name="proof_file"
-                      placeholder="e.g. official_verification_document.pdf"
-                      defaultValue={`proof_${record.table}_evidence.pdf`}
-                      className="module-form-input"
-                    />
-                  </div>
+  <label className="module-form-label">
+    Proof and Evidence (PDF, PNG, JPEG or TXT — max 3 MB)
+  </label>
+  <input
+    type="file"
+    name="proof_file"
+    accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"
+    className="module-form-input"
+  />
+</div>
 
                   {/* Submission status */}
                   <div className="module-form-group">
