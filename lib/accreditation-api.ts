@@ -62,8 +62,7 @@ let liveRealRecords: RecordDetail[] = []
 export async function apiResponse(path: string, token = '', options: RequestInit = {}) {
   // If demo account token is active, intercept with rich mock demo data
   // If real user token is active, isolate to real user records (clean/empty by default)
-  if (token.startsWith('demo-') || token.startsWith('real-')) {
-    const isRealUser = token.startsWith('real-')
+if (token.startsWith('demo-')) {    const isRealUser = token.startsWith('real-')
     const activeRecords = isRealUser ? liveRealRecords : liveDemoRecords
     const parsedUrl = new URL(path, 'http://127.0.0.1:8000')
     const pathname = parsedUrl.pathname
