@@ -1001,20 +1001,24 @@
     "name": "Clubs",
     "fields": [
       "Club Name",
-      "Club Type (NSS / NCC / Red Cross / Eco / Cultural / Technical / Other)",
+      "Club Type (Social / Cultural / Technical / Other)",
       "Club Description / Objectives",
       "Affiliated Body (University NSS Cell / National Body / Other)",
       "Faculty Coordinator",
-      "Student Lead",
+      "Student Leader",
       "Year Established",
       "Socially Engaging (Yes / No)",
+      "Social Relevance Activity and Coordination",
+      "Themes (Technical / Cultural / Sports / Social)",
       "Number of Members (for the academic year)",
       "Male Members",
       "Female Members",
       "Other / Not Disclosed",
+      "Outreach / Extension Activities (Title, Type, Date, Participants, Description)",
       "Number of Activities Conducted in the Year",
       "Awards Received in the Year (count)",
       "Total Budget / Expenditure for the Year",
+      "Sponsored Events (Company Name, Amount)",
       "Club Email or Social Media Link"
     ],
     "table": "clubs",
@@ -1029,10 +1033,7 @@
         "key": "club_type",
         "type": "text",
         "options": [
-          "NSS",
-          "NCC",
-          "Red Cross",
-          "Eco",
+          "Social",
           "Cultural",
           "Technical",
           "Other"
@@ -1062,7 +1063,7 @@
         "restricted": false
       },
       {
-        "key": "student_lead",
+        "key": "student_leader",
         "type": "text",
         "options": [],
         "restricted": false
@@ -1076,6 +1077,18 @@
       {
         "key": "socially_engaging",
         "type": "boolean",
+        "options": [],
+        "restricted": false
+      },
+      {
+        "key": "social_relevance_activity_and_coordination",
+        "type": "text",
+        "options": [],
+        "restricted": false
+      },
+      {
+        "key": "themes",
+        "type": "jsonb",
         "options": [],
         "restricted": false
       },
@@ -1104,6 +1117,12 @@
         "restricted": false
       },
       {
+        "key": "outreach_extension_activities",
+        "type": "jsonb",
+        "options": [],
+        "restricted": false
+      },
+      {
         "key": "number_of_activities_conducted_in_the_year",
         "type": "integer",
         "options": [],
@@ -1118,6 +1137,12 @@
       {
         "key": "total_budget_expenditure_for_the_year",
         "type": "numeric(16,2)",
+        "options": [],
+        "restricted": false
+      },
+      {
+        "key": "sponsored_events",
+        "type": "jsonb",
         "options": [],
         "restricted": false
       },
@@ -3226,7 +3251,7 @@
     "fields": [
       "Event Title",
       "Type (Workshop / Seminar / Orientation / FDP / STTP / Concert / Exhibition / Competition / Outreach / Guest Lecture / Other)",
-      "Themes (IPR / Research Methodology / Entrepreneurship / Skill Development / Cultural / Sports / Social / Other)",
+      "Themes (IPR / Entrepreneurship / Skill Development / Cultural / Sports / Social / Other)",
       "Event (Team / Individual)",
       "Parent Event (for fests)",
       "Objective of the Event",
@@ -3235,8 +3260,6 @@
       "Coordinator / Convener (faculty)",
       "Collaborating / Sponsoring Agencies (Name, Role, Amount)",
       "Linked MoU",
-      "Linked Club",
-      "Scheme or Programme Name (for example AICTE VAANI, NSS)",
       "Start Date",
       "End Date",
       "Number of Days",
@@ -3248,7 +3271,7 @@
       "Language of Delivery",
       "Target Audience (Students / Faculty / Public / Industry)",
       "Speakers / Performers (Name, Designation, Organisation)",
-      "Number of Resource Persons",
+      "Number of Resource Persons (Speaker/Organiser)",
       "Participants Count",
       "Students Participated Count",
       "Faculty Participated Count",
@@ -3260,12 +3283,11 @@
       "Sponsorship Amount Received",
       "Ticket Revenue",
       "Outcome",
-      "Feedback Collected (Yes / No), with Average Rating",
+      "Feedback Collected (Yes / No)",
       "Certificates Issued (Yes / No)",
       "Event Website or Registration Link",
       "Video or Recording Link",
-      "Social Media Links",
-      "Average Rating"
+      "Social Media Links"
     ],
     "table": "events",
     "columns": [
@@ -3346,18 +3368,6 @@
       },
       {
         "key": "linked_mou",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "linked_club",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "scheme_or_programme_name",
         "type": "text",
         "options": [],
         "restricted": false
@@ -3542,12 +3552,6 @@
       {
         "key": "social_media_links",
         "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "average_rating",
-        "type": "numeric(4,2)",
         "options": [],
         "restricted": false
       }

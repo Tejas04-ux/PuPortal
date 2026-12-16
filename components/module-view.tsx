@@ -25,6 +25,16 @@ import { shared } from '@/lib/modules'
 import { DEMO_RECORDS } from '@/lib/mock-demo-data'
 import { api, apiResponse, downloadFile, errorMessage } from '@/lib/accreditation-api'
 import type { Directory, RecordDetail, RecordRow } from '@/lib/accreditation-api'
+import {
+  CLUB_THEMES,
+  EVENT_THEMES,
+  computeResourcePersonsCount,
+  formatDetailValue,
+  getClubActivitiesAndAnalysis,
+  type OutreachActivityItem,
+  type SpeakerPerformerItem,
+  type SponsoredEventItem,
+} from '@/lib/club-event-helpers'
 
 interface ModuleViewProps {
   token: string
@@ -51,9 +61,17 @@ export function ModuleView({
 
   // Live Records in State
   const [moduleRecords, setModuleRecords] = useState<RecordDetail[]>([])
+  const [allCrossRecords, setAllCrossRecords] = useState<RecordDetail[]>([])
   const [selectedRecord, setSelectedRecord] = useState<RecordDetail | null>(null)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [selectedThemes, setSelectedThemes] = useState<string[]>([])
+  const [sponsoredEvents, setSponsoredEvents] = useState<SponsoredEventItem[]>([{ company_name: '', amount: '' }])
+  const [outreachActivities, setOutreachActivities] = useState<OutreachActivityItem[]>([{ title: '', type: 'Outreach', date: '', participants: '', description: '' }])
+  const [speakersPerformers, setSpeakersPerformers] = useState<SpeakerPerformerItem[]>([{ name: '', designation: '', organisation: '' }])
+  const [eventTitleDraft, setEventTitleDraft] = useState('')
+  const [eventCoordinatorDraft, setEventCoordinatorDraft] = useState('')
+  const [eventClubDraft, setEventClubDraft] = useState('')
 
   // Initialize or re-sync records when record.id or isRealUser changes
   useEffect(() => {
@@ -86,12 +104,17 @@ export function ModuleView({
         const list: RecordDetail[] = stored ? JSON.parse(stored) : []
         if (!cancelled) {
           setModuleRecords(list.filter((r) => r.type_id === record.id))
+          setAllCrossRecords(list)
         }
       } catch {
-        if (!cancelled) setModuleRecords([])
+        if (!cancelled) {
+          setModuleRecords([])
+          setAllCrossRecords([])
+        }
       }
     } else {
       setModuleRecords(DEMO_RECORDS.filter((r) => r.type_id === record.id))
+      setAllCrossRecords(DEMO_RECORDS)
     }
   }
 
@@ -101,6 +124,13 @@ export function ModuleView({
   setStatusFilter('All')
   setSelectedRecord(null)
   setIsAddModalOpen(false)
+  setSelectedThemes([])
+  setSponsoredEvents([{ company_name: '', amount: '' }])
+  setOutreachActivities([{ title: '', type: 'Outreach', date: '', participants: '', description: '' }])
+  setSpeakersPerformers([{ name: '', designation: '', organisation: '' }])
+  setEventTitleDraft('')
+  setEventCoordinatorDraft('')
+  setEventClubDraft('')
 
   return () => {
     cancelled = true
@@ -114,10 +144,30 @@ export function ModuleView({
       const stored = localStorage.getItem('pu_real_records')
       const all: RecordDetail[] = stored ? JSON.parse(stored) : []
       const others = all.filter((r) => r.type_id !== record.id)
-      localStorage.setItem('pu_real_records', JSON.stringify([...updatedModuleList, ...others]))
+      const combined = [...updatedModuleList, ...others]
+      localStorage.setItem('pu_real_records', JSON.stringify(combined))
+      setAllCrossRecords(combined)
       window.dispatchEvent(new Event('pu_records_changed'))
     } catch {}
   }
+
+  const liveDerivedResourcePersons = useMemo(() => {
+    if (record.id !== 17) return 0
+    return computeResourcePersonsCount(
+      {
+        event_title: eventTitleDraft,
+        coordinator_convener: eventCoordinatorDraft,
+        organising_club_committee: eventClubDraft,
+        speakers_performers: speakersPerformers.filter((s) => s.name.trim()),
+      },
+      allCrossRecords
+    )
+  }, [record.id, eventTitleDraft, eventCoordinatorDraft, eventClubDraft, speakersPerformers, allCrossRecords])
+
+  const selectedClubSummary = useMemo(() => {
+    if (record.id !== 7 || !selectedRecord) return null
+    return getClubActivitiesAndAnalysis(selectedRecord.details, allCrossRecords)
+  }, [record.id, selectedRecord, allCrossRecords])
 
   // Toast auto-clear
   useEffect(() => {
@@ -212,6 +262,48 @@ export function ModuleView({
   const invalidJsonFields: string[] = []
 
   record.columns.forEach((col) => {
+    if ((record.id === 7 || record.id === 17) && col.key === 'themes') {
+      if (selectedThemes.length > 0) newDetails.themes = selectedThemes
+      return
+    }
+    if (record.id === 7 && col.key === 'sponsored_events') {
+      const cleaned = sponsoredEvents
+        .filter((item) => item.company_name.trim() || String(item.amount).trim())
+        .map((item) => ({
+          company_name: item.company_name.trim(),
+          amount: Number(item.amount) || 0,
+        }))
+      if (cleaned.length > 0) newDetails.sponsored_events = cleaned
+      return
+    }
+    if (record.id === 7 && col.key === 'outreach_extension_activities') {
+      const cleaned = outreachActivities
+        .filter((item) => item.title.trim())
+        .map((item) => ({
+          title: item.title.trim(),
+          type: item.type.trim() || 'Outreach',
+          date: item.date || undefined,
+          participants: item.participants ? Number(item.participants) : undefined,
+          description: item.description?.trim() || undefined,
+        }))
+      if (cleaned.length > 0) newDetails.outreach_extension_activities = cleaned
+      return
+    }
+    if (record.id === 17 && col.key === 'speakers_performers') {
+      const cleaned = speakersPerformers
+        .filter((item) => item.name.trim())
+        .map((item) => ({
+          name: item.name.trim(),
+          designation: item.designation?.trim() || undefined,
+          organisation: item.organisation?.trim() || undefined,
+        }))
+      if (cleaned.length > 0) newDetails.speakers_performers = cleaned
+      return
+    }
+    if (record.id === 17 && col.key === 'number_of_resource_persons') {
+      return
+    }
+
     const val = formData.get(col.key)
 
     if (val !== null && val !== '') {
@@ -231,19 +323,23 @@ export function ModuleView({
     }
   })
 
-  if (record.id === 5 && !invalidJsonFields.includes('gender_wise_count')) {
-  const male = formData.get('gender_male')
-  const female = formData.get('gender_female')
-  const other = formData.get('gender_other')
+  if (record.id === 17) {
+    newDetails.number_of_resource_persons = computeResourcePersonsCount(newDetails, allCrossRecords)
+  }
 
-  if (male !== null || female !== null || other !== null) {
-    newDetails.gender_wise_count = {
-      male: Number(male || 0),
-      female: Number(female || 0),
-      other: Number(other || 0),
+  if (record.id === 5 && !invalidJsonFields.includes('gender_wise_count')) {
+    const male = formData.get('gender_male')
+    const female = formData.get('gender_female')
+    const other = formData.get('gender_other')
+
+    if (male !== null || female !== null || other !== null) {
+      newDetails.gender_wise_count = {
+        male: Number(male || 0),
+        female: Number(female || 0),
+        other: Number(other || 0),
+      }
     }
   }
-}
   if (invalidJsonFields.length) {
     setToastMessage(`Invalid JSON in: ${invalidJsonFields.join(', ')}`)
     return
@@ -378,7 +474,8 @@ export function ModuleView({
       const colValues = record.columns.map((col) => {
         const val = r.details?.[col.key]
         if (val === null || val === undefined) return ''
-        return `"${String(val).replace(/"/g, '""')}"`
+        const text = typeof val === 'object' ? JSON.stringify(val) : String(val)
+        return `"${text.replace(/"/g, '""')}"`
       })
 
       return [
@@ -556,11 +653,7 @@ export function ModuleView({
                           <td style={{ color: '#8c7d83', fontWeight: 600 }}>{idx + 1}</td>
                           {displayColumns.map((col) => {
                             const val = row.details?.[col.key]
-                            let formatted = '—'
-                            if (val !== undefined && val !== null && val !== '') {
-                              if (typeof val === 'boolean') formatted = val ? 'Yes' : 'No'
-                              else formatted = String(val)
-                            }
+                            const formatted = formatDetailValue(val)
                             return (
                               <td key={col.key}>
                                 <span className="font-medium text-gray-900">{formatted}</span>
@@ -760,6 +853,277 @@ export function ModuleView({
                   {record.columns.map((col, idx) => {
                     if (record.id === 5 && col.key === 'gender_wise_count') return null
                     const label = record.fields[idx] || col.key
+                    if ((record.id === 7 || record.id === 17) && col.key === 'themes') {
+                      const choices = record.id === 7 ? CLUB_THEMES : EVENT_THEMES
+                      return (
+                        <div key={col.key} className="module-form-group full-width">
+                          <label className="module-form-label">
+                            <span>{label}</span>
+                          </label>
+                          <div className="flex flex-wrap gap-3 pt-1">
+                            {choices.map((theme) => (
+                              <label key={theme} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedThemes.includes(theme)}
+                                  onChange={(e) =>
+                                    setSelectedThemes((prev) =>
+                                      e.target.checked ? [...prev, theme] : prev.filter((t) => t !== theme)
+                                    )
+                                  }
+                                />
+                                <span>{theme}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    }
+
+                    if (record.id === 7 && col.key === 'sponsored_events') {
+                      return (
+                        <div key={col.key} className="module-form-group full-width">
+                          <label className="module-form-label">
+                            <span>{label}</span>
+                          </label>
+                          <div className="flex flex-col gap-2">
+                            {sponsoredEvents.map((item, sIdx) => (
+                              <div key={sIdx} className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Company Name"
+                                  value={item.company_name}
+                                  onChange={(e) =>
+                                    setSponsoredEvents((prev) =>
+                                      prev.map((row, i) => (i === sIdx ? { ...row, company_name: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input flex-1"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="Amount (INR)"
+                                  value={item.amount}
+                                  onChange={(e) =>
+                                    setSponsoredEvents((prev) =>
+                                      prev.map((row, i) => (i === sIdx ? { ...row, amount: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input w-40"
+                                />
+                                {sponsoredEvents.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSponsoredEvents((prev) => prev.filter((_, i) => i !== sIdx))}
+                                    className="module-action-btn reject"
+                                    title="Remove"
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setSponsoredEvents((prev) => [...prev, { company_name: '', amount: '' }])}
+                              className="text-xs font-semibold text-[#641d31] hover:underline self-start"
+                            >
+                              + Add Sponsored Event
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    }
+
+                    if (record.id === 7 && col.key === 'outreach_extension_activities') {
+                      return (
+                        <div key={col.key} className="module-form-group full-width">
+                          <label className="module-form-label">
+                            <span>{label}</span>
+                          </label>
+                          <div className="flex flex-col gap-2">
+                            {outreachActivities.map((item, oIdx) => (
+                              <div key={oIdx} className="grid grid-cols-1 sm:grid-cols-4 gap-2 p-2 bg-gray-50 rounded border border-gray-200">
+                                <input
+                                  type="text"
+                                  placeholder="Activity Title"
+                                  value={item.title}
+                                  onChange={(e) =>
+                                    setOutreachActivities((prev) =>
+                                      prev.map((row, i) => (i === oIdx ? { ...row, title: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input sm:col-span-2"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Type (e.g. Outreach, IV)"
+                                  value={item.type}
+                                  onChange={(e) =>
+                                    setOutreachActivities((prev) =>
+                                      prev.map((row, i) => (i === oIdx ? { ...row, type: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input"
+                                />
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="date"
+                                    value={item.date || ''}
+                                    onChange={(e) =>
+                                      setOutreachActivities((prev) =>
+                                        prev.map((row, i) => (i === oIdx ? { ...row, date: e.target.value } : row))
+                                      )
+                                    }
+                                    className="module-form-input flex-1"
+                                  />
+                                  {outreachActivities.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setOutreachActivities((prev) => prev.filter((_, i) => i !== oIdx))}
+                                      className="module-action-btn reject"
+                                      title="Remove"
+                                    >
+                                      <X size={12} />
+                                    </button>
+                                  )}
+                                </div>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="Participants"
+                                  value={item.participants ?? ''}
+                                  onChange={(e) =>
+                                    setOutreachActivities((prev) =>
+                                      prev.map((row, i) => (i === oIdx ? { ...row, participants: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Description"
+                                  value={item.description || ''}
+                                  onChange={(e) =>
+                                    setOutreachActivities((prev) =>
+                                      prev.map((row, i) => (i === oIdx ? { ...row, description: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input sm:col-span-3"
+                                />
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOutreachActivities((prev) => [
+                                  ...prev,
+                                  { title: '', type: 'Outreach', date: '', participants: '', description: '' },
+                                ])
+                              }
+                              className="text-xs font-semibold text-[#641d31] hover:underline self-start"
+                            >
+                              + Add Outreach / Extension Activity
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    }
+
+                    if (record.id === 17 && col.key === 'speakers_performers') {
+                      return (
+                        <div key={col.key} className="module-form-group full-width">
+                          <label className="module-form-label">
+                            <span>{label}</span>
+                          </label>
+                          <div className="flex flex-col gap-2">
+                            {speakersPerformers.map((item, spIdx) => (
+                              <div key={spIdx} className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Name"
+                                  value={item.name}
+                                  onChange={(e) =>
+                                    setSpeakersPerformers((prev) =>
+                                      prev.map((row, i) => (i === spIdx ? { ...row, name: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input flex-1"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Designation"
+                                  value={item.designation || ''}
+                                  onChange={(e) =>
+                                    setSpeakersPerformers((prev) =>
+                                      prev.map((row, i) => (i === spIdx ? { ...row, designation: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input flex-1"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Organisation"
+                                  value={item.organisation || ''}
+                                  onChange={(e) =>
+                                    setSpeakersPerformers((prev) =>
+                                      prev.map((row, i) => (i === spIdx ? { ...row, organisation: e.target.value } : row))
+                                    )
+                                  }
+                                  className="module-form-input flex-1"
+                                />
+                                {speakersPerformers.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSpeakersPerformers((prev) => prev.filter((_, i) => i !== spIdx))}
+                                    className="module-action-btn reject"
+                                    title="Remove"
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSpeakersPerformers((prev) => [...prev, { name: '', designation: '', organisation: '' }])
+                              }
+                              className="text-xs font-semibold text-[#641d31] hover:underline self-start"
+                            >
+                              + Add Speaker / Performer
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    }
+
+                    if (record.id === 17 && col.key === 'number_of_resource_persons') {
+                      return (
+                        <div key={col.key} className="module-form-group">
+                          <label className="module-form-label">
+                            <span>{label}</span>
+                            <span className="text-[10px] font-semibold text-gray-500 ml-1">(Auto-derived)</span>
+                          </label>
+                          <input
+                            type="number"
+                            name={col.key}
+                            value={liveDerivedResourcePersons}
+                            readOnly
+                            disabled
+                            className="module-form-input bg-gray-100 text-gray-700 cursor-not-allowed"
+                          />
+                        </div>
+                      )
+                    }
+
+                    const trackEventFieldChange =
+                      record.id === 17 &&
+                      (col.key === 'event_title' ||
+                        col.key === 'coordinator_convener' ||
+                        col.key === 'organising_club_committee')
+
                     return (
                       <div key={col.key} className="module-form-group">
                         <label className="module-form-label">
@@ -834,6 +1198,16 @@ export function ModuleView({
                             type="text"
                             name={col.key}
                             placeholder={`Enter ${label.toLowerCase()}`}
+                            onChange={
+                              trackEventFieldChange
+                                ? (e) => {
+                                    const val = e.target.value
+                                    if (col.key === 'event_title') setEventTitleDraft(val)
+                                    else if (col.key === 'coordinator_convener') setEventCoordinatorDraft(val)
+                                    else if (col.key === 'organising_club_committee') setEventClubDraft(val)
+                                  }
+                                : undefined
+                            }
                             className="module-form-input"
                           />
                         )}
@@ -943,12 +1317,12 @@ export function ModuleView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                 {record.columns.map((col, idx) => {
                   const label = record.fields[idx] || col.key
-                  const val = selectedRecord.details?.[col.key]
-                  let formatted = '—'
-                  if (val !== undefined && val !== null && val !== '') {
-                    if (typeof val === 'boolean') formatted = val ? 'Yes' : 'No'
-                    else formatted = String(val)
-                  }
+                  const val =
+                    record.id === 17 && col.key === 'number_of_resource_persons'
+                      ? selectedRecord.details?.[col.key] ??
+                        computeResourcePersonsCount(selectedRecord.details, allCrossRecords)
+                      : selectedRecord.details?.[col.key]
+                  const formatted = formatDetailValue(val)
 
                   return (
                     <div key={col.key} className="p-2.5 bg-gray-50 rounded border border-gray-100">
@@ -962,6 +1336,82 @@ export function ModuleView({
                   )
                 })}
               </div>
+
+              {/* 07 Clubs: Activities fetched from 17 Events + Outreach/Extension + Activity Analysis */}
+              {record.id === 7 && selectedClubSummary && (
+                <div className="flex flex-col gap-3 mb-4">
+                  <div className="p-3 bg-amber-50/40 border border-amber-200 rounded-md">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-gray-800 uppercase tracking-wider">
+                        Activities (Events Organised + Outreach / Extension)
+                      </span>
+                      <span className="text-xs font-semibold text-[#641d31]">
+                        {selectedClubSummary.totalActivities} Total
+                      </span>
+                    </div>
+                    {selectedClubSummary.fetchedEvents.length === 0 &&
+                    selectedClubSummary.outreachActivities.length === 0 ? (
+                      <p className="text-xs text-gray-500">
+                        No linked Events (17) or Outreach/Extension activities recorded for this club yet.
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-1.5 text-xs text-gray-700">
+                        {selectedClubSummary.fetchedEvents.map((ev) => (
+                          <li key={ev.id} className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-amber-100">
+                            <div>
+                              <span className="font-semibold text-gray-900">
+                                {String(ev.details?.event_title || 'Untitled Event')}
+                              </span>
+                              <span className="text-gray-500 ml-2">
+                                ({String(ev.details?.type || 'Event')}) · Event #17
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-medium text-gray-600">
+                              {ev.details?.start_date ? String(ev.details.start_date) : ev.status}
+                            </span>
+                          </li>
+                        ))}
+                        {selectedClubSummary.outreachActivities.map((act, aIdx) => (
+                          <li key={`outreach-${aIdx}`} className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-amber-100">
+                            <div>
+                              <span className="font-semibold text-gray-900">{act.title}</span>
+                              <span className="text-gray-500 ml-2">
+                                ({act.type || 'Outreach'}) · Outreach / Extension
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-medium text-gray-600">
+                              {act.date || (act.participants ? `${act.participants} participants` : 'Recorded')}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
+                    <span className="text-xs font-bold text-gray-800 uppercase tracking-wider block mb-2">
+                      Analysis: Types of Activities Conducted
+                    </span>
+                    {Object.keys(selectedClubSummary.analysis).length === 0 ? (
+                      <p className="text-xs text-gray-500">No activity type breakdown available yet.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {Object.entries(selectedClubSummary.analysis).map(([kind, count]) => (
+                          <span
+                            key={kind}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-gray-200 text-xs font-semibold text-gray-800"
+                          >
+                            <span>{kind}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#641d31] text-white text-[10px]">
+                              {count}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Proof Attachment */}
               <div className="p-3 bg-red-50/40 border border-red-100 rounded-md mb-3">

@@ -4,6 +4,10 @@ import {
   DEMO_RECORDS,
   DEMO_REPORTS_SUMMARY,
 } from './mock-demo-data'
+import {
+  computeResourcePersonsCount,
+  getClubActivitiesAndAnalysis,
+} from './club-event-helpers'
 
 export type StaffProfile = {
   id: number
@@ -41,11 +45,25 @@ export type RecordRow = {
   programme?: string
 }
 
+export type ClubEventSummary = {
+  id: string
+  status: string
+  event_title?: string | null
+  type?: string | null
+  themes?: unknown
+  start_date?: string | null
+  end_date?: string | null
+  participants_count?: number | null
+  organising_club_committee?: string | null
+}
+
 export type RecordDetail = RecordRow & {
   details: Record<string, unknown>
   evidence: { filename: string } | null
   links: { id: string; type_id: number; relationship: string }[]
   can_see_restricted: boolean
+  club_events?: ClubEventSummary[]
+  activity_analysis?: Record<string, number>
 }
 
 export class ApiError extends Error {
@@ -105,6 +123,11 @@ export async function apiResponse(path: string, token = '', options: RequestInit
     if (pathname === '/api/records') {
       if (options.method === 'POST') {
         const body = options.body ? JSON.parse(options.body as string) : {}
+        const pool = isRealUser ? liveRealRecords : liveDemoRecords
+        const details = { ...(body.details || {}) }
+        if ((body.type_id || 1) === 17) {
+          details.number_of_resource_persons = computeResourcePersonsCount(details, pool)
+        }
         const newRecord: RecordDetail = {
           id: (isRealUser ? 'rec-' : 'demo-') + Math.random().toString(36).substring(2, 10),
           type_id: body.type_id || 1,
@@ -124,7 +147,7 @@ export async function apiResponse(path: string, token = '', options: RequestInit
           can_see_restricted: true,
           evidence: null,
           links: [],
-          details: body.details || {},
+          details,
         }
         if (isRealUser) {
           liveRealRecords = [newRecord, ...liveRealRecords]
@@ -186,6 +209,48 @@ export async function apiResponse(path: string, token = '', options: RequestInit
           liveDemoRecords = liveDemoRecords.filter((r) => r.id !== recordId)
         }
         return new Response(null, { status: 204 })
+      }
+
+      if (found && found.type_id === 7) {
+        const { fetchedEvents, analysis } = getClubActivitiesAndAnalysis(found.details, recordsPool)
+        return new Response(
+          JSON.stringify({
+            ...found,
+            club_events: fetchedEvents.map((ev) => ({
+              id: ev.id,
+              status: ev.status,
+              event_title: (ev.details?.event_title as string) || null,
+              type: (ev.details?.type as string) || null,
+              themes: ev.details?.themes ?? null,
+              start_date: (ev.details?.start_date as string) || null,
+              end_date: (ev.details?.end_date as string) || null,
+              participants_count: (ev.details?.participants_count as number) ?? null,
+              organising_club_committee: (ev.details?.organising_club_committee as string) || null,
+            })),
+            activity_analysis: analysis,
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
+      }
+
+      if (found && found.type_id === 17) {
+        const derivedCount = computeResourcePersonsCount(found.details, recordsPool)
+        return new Response(
+          JSON.stringify({
+            ...found,
+            details: {
+              ...found.details,
+              number_of_resource_persons: derivedCount,
+            },
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
       }
 
       return new Response(JSON.stringify(found || {}), {

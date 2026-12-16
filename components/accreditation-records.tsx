@@ -171,5 +171,9 @@ function RecordReview({record,definition,token,busy,onEdit,perform,refresh,onDel
     <dl className="ops-detail">
       {definition?.columns.map((column,index)=>Object.hasOwn(record.details,column.key)?<div key={column.key}><dt>{definition.fields[index]}</dt><dd>{record.details[column.key]==null?'Not supplied':typeof record.details[column.key]==='object'?JSON.stringify(record.details[column.key]):typeof record.details[column.key]==='boolean'?(record.details[column.key]?'Yes':'No'):String(record.details[column.key])}</dd></div>:null)}
     </dl>
+    {record.type_id===7&&((record.club_events&&record.club_events.length>0)||(record.activity_analysis&&Object.keys(record.activity_analysis).length>0))&&<div className="ops-stack">
+      <div><h3>Activities fetched from Events (17)</h3>{record.club_events&&record.club_events.length>0?<ul>{record.club_events.map(ev=><li key={ev.id}><button className="text-link" onClick={()=>open(ev.id)}>{ev.event_title||'Untitled Event'} ({ev.type||'Other'}) · {ev.status}</button></li>)}</ul>:<p>No Events linked to this club yet.</p>}</div>
+      {record.activity_analysis&&Object.keys(record.activity_analysis).length>0&&<div><h3>Activity Types Analysis</h3><ul>{Object.entries(record.activity_analysis).map(([kind,count])=><li key={kind}>{kind}: {count}</li>)}</ul></div>}
+    </div>}
   </article>
 }

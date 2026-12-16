@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import type { RecordType } from './accreditation-dictionary'
 import { api, errorMessage, type Directory, type RecordDetail, type RecordRow, type StaffProfile } from '@/lib/accreditation-api'
+import { CLUB_THEMES, EVENT_THEMES, parseJsonArray } from '@/lib/club-event-helpers'
 
 export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{catalog:RecordType[];directory:Directory;staff:StaffProfile;token:string;record?:RecordDetail;done:(id:string)=>void;cancel:()=>void}){
   const included = record ? catalog.filter(t=>t.id===record.type_id) : catalog.filter(t=>staff.add_types.includes(t.id))
   const [type,setType]=useState(record?.type_id ?? included[0]?.id ?? 0)
   const [school,setSchool]=useState(record?.school_id ?? staff.school_id ?? 0)
   const [department,setDepartment]=useState(record?.department_id ?? staff.department_id ?? 0)
+  const [selectedThemes,setSelectedThemes]=useState<string[]>(()=>parseJsonArray<string>(record?.details?.themes))
   const [pending,setPending]=useState(false)
   const [error,setError]=useState('')
   const definition=included.find(item=>item.id===type)
@@ -19,7 +21,12 @@ export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{c
     try{
       const details:Record<string,unknown>={}
       for(const column of columns){
-        if(type===14 && column.key==='grant_year') continue
+        if((type===14 && column.key==='grant_year') || (type===17 && column.key==='number_of_resource_persons')) continue
+        if((type===7 || type===17) && column.key==='themes'){
+          if(selectedThemes.length>0) details.themes=selectedThemes
+          else if(record?.details.themes!=null) details.themes=null
+          continue
+        }
         const value=String(form.get(column.key) ?? '').trim()
         if(!value){ if(record?.details[column.key]!=null) details[column.key]=null; continue }
         if(column.type==='jsonb'){
@@ -38,7 +45,7 @@ export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{c
   return <form className="schema-panel operations-card ops-form" onSubmit={save}>
     <div><div className="eyebrow section-kicker">RECORD ENTRY</div><h2>{record?'Edit draft':'New accreditation record'}</h2><p>Use the shared fields and the PDF field list for this record type.</p></div>
     <div className="ops-fields">
-      <label>Record type<select value={type} disabled={!!record} onChange={e=>setType(Number(e.target.value))}>{included.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+      <label>Record type<select value={type} disabled={!!record} onChange={e=>{setType(Number(e.target.value));setSelectedThemes([])}}>{included.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
       <label>Academic year<select name="year" required defaultValue={record?.academic_year_id ?? directory.years.find(y=>y.is_current)?.id ?? ''}><option value="">Select an academic year</option>{directory.years.map(y=><option value={y.id} key={y.id}>{y.label}</option>)}</select></label>
       <label>School<select value={school||''} required onChange={e=>{setSchool(Number(e.target.value));setDepartment(0)}}><option value="">Select a school</option>{directory.schools.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
       <label>Department<select value={department||''} required onChange={e=>setDepartment(Number(e.target.value))}><option value="">Select a department</option>{directory.departments.filter(d=>d.school_id===school).map(d=><option value={d.id} key={d.id}>{d.name}</option>)}</select></label>
@@ -51,12 +58,22 @@ export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{c
       {columns.map(column=>{
         const stored=record?.details[column.key]
         const value=stored==null?'':String(stored)
-        const disabled=type===14&&column.key==='grant_year'
+        const isAutoResourcePersons=type===17&&column.key==='number_of_resource_persons'
+        const disabled=(type===14&&column.key==='grant_year')||isAutoResourcePersons
         const required=type===4&&column.key==='duration'
+        if((type===7||type===17)&&column.key==='themes'){
+          const themeChoices=type===7?CLUB_THEMES:EVENT_THEMES
+          return <div key={column.key} className="ops-wide"><span className="text-sm font-medium block mb-1">{column.label}</span>
+            <div className="flex flex-wrap gap-3">{themeChoices.map(theme=><label key={theme} className="inline-flex items-center gap-1.5 text-sm font-normal">
+              <input type="checkbox" checked={selectedThemes.includes(theme)} onChange={e=>setSelectedThemes(prev=>e.target.checked?[...prev,theme]:prev.filter(t=>t!==theme))}/>
+              <span>{theme}</span>
+            </label>)}</div>
+          </div>
+        }
         return <label key={column.key}>{column.label}{column.restricted&&<span> (restricted)</span>}
           {column.options.length>0||column.type==='boolean'?<select name={column.key} defaultValue={column.type==='boolean'?(stored==null?'':stored?'yes':'no'):value}><option value="">Not supplied</option>{(column.type==='boolean'?['yes','no']:column.options).map(option=><option key={option} value={option}>{option==='yes'?'Yes':option==='no'?'No':option}</option>)}</select>
             :column.type==='jsonb'?<textarea name={column.key} rows={3} maxLength={32000} placeholder="JSON object or array" defaultValue={stored==null?'':JSON.stringify(stored,null,2)}/>
-            :<input name={column.key} disabled={disabled} required={required} maxLength={12000} type={column.type==='date'?'date':column.type==='text'?'text':'number'} min={column.type==='date'||column.type==='text'?undefined:0} step={column.type.startsWith('numeric')?'0.01':undefined} defaultValue={value}/>}
+            :<input name={column.key} disabled={disabled} required={required} maxLength={12000} placeholder={isAutoResourcePersons?'Auto-derived from speakers & organisers':undefined} type={column.type==='date'?'date':column.type==='text'?'text':'number'} min={column.type==='date'||column.type==='text'?undefined:0} step={column.type.startsWith('numeric')?'0.01':undefined} defaultValue={value}/>}
         </label>
       })}
     </fieldset>
