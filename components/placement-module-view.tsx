@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect, type FormEvent } from 'react'
+import { useState, useMemo, useEffect, useRef, type FormEvent } from 'react'
 import {
   FileText,
   Table,
@@ -53,6 +53,7 @@ const ALLOWED_EVIDENCE_TYPES = new Set([
   'text/plain',
 ])
 const MAX_EVIDENCE_BYTES = 3145728
+const DEMO_RECORDS_STORAGE_KEY = 'pu_placement_demo_records'
 
 const PLACEMENT_TABLE_COLUMNS = [
   { key: 'student_name', label: 'Student Name' },
@@ -120,6 +121,70 @@ function resolveEvidenceMimeType(file: File): string {
   return file.type
 }
 
+function loadDemoPlacementState(): { records: RecordDetail[]; deletedIds: string[] } {
+  const baseDemo = DEMO_RECORDS.filter((r) => r.type_id === 2)
+  if (typeof window === 'undefined') {
+    return { records: baseDemo, deletedIds: [] }
+  }
+
+  try {
+    const raw = window.localStorage.getItem(DEMO_RECORDS_STORAGE_KEY)
+    if (!raw) {
+      return { records: baseDemo, deletedIds: [] }
+    }
+
+    const parsed: unknown = JSON.parse(raw)
+    let savedRecords: RecordDetail[] = []
+    let deletedIds: string[] = []
+
+    if (Array.isArray(parsed)) {
+      savedRecords = parsed.filter(
+        (item): item is RecordDetail =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          (item as RecordDetail).type_id === 2 &&
+          typeof (item as RecordDetail).id === 'string'
+      )
+    } else if (parsed && typeof parsed === 'object') {
+      const obj = parsed as { records?: unknown; deletedIds?: unknown }
+      if (Array.isArray(obj.records)) {
+        savedRecords = obj.records.filter(
+          (item): item is RecordDetail =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            (item as RecordDetail).type_id === 2 &&
+            typeof (item as RecordDetail).id === 'string'
+        )
+      }
+      if (Array.isArray(obj.deletedIds)) {
+        deletedIds = obj.deletedIds.filter((id): id is string => typeof id === 'string')
+      }
+    }
+
+    const deletedSet = new Set(deletedIds)
+    const seenIds = new Set<string>()
+    const merged: RecordDetail[] = []
+
+    for (const rec of savedRecords) {
+      if (!seenIds.has(rec.id) && !deletedSet.has(rec.id)) {
+        seenIds.add(rec.id)
+        merged.push(rec)
+      }
+    }
+
+    for (const demoRec of baseDemo) {
+      if (!seenIds.has(demoRec.id) && !deletedSet.has(demoRec.id)) {
+        seenIds.add(demoRec.id)
+        merged.push(demoRec)
+      }
+    }
+
+    return { records: merged, deletedIds }
+  } catch {
+    return { records: baseDemo, deletedIds: [] }
+  }
+}
+
 export function PlacementModuleView({
   record,
   categoryName = 'Student Development',
@@ -135,6 +200,7 @@ export function PlacementModuleView({
   const [endDate, setEndDate] = useState('')
 
   const [moduleRecords, setModuleRecords] = useState<RecordDetail[]>([])
+  const deletedDemoIdsRef = useRef<string[]>([])
   const [directory, setDirectory] = useState<Directory>(DEMO_DIRECTORY)
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<number>(0)
   const [selectedProgrammeId, setSelectedProgrammeId] = useState<string>('')
@@ -227,14 +293,17 @@ export function PlacementModuleView({
         : 'real',
     })
     if (effectiveIsRealUser) {
+      deletedDemoIdsRef.current = []
       if (effectiveToken) {
         void loadRealPlacementRecords(effectiveToken)
       } else {
         setModuleRecords([])
       }
     } else {
+      const demoState = loadDemoPlacementState()
       setDirectory(DEMO_DIRECTORY)
-      setModuleRecords(DEMO_RECORDS.filter((r) => r.type_id === 2))
+      setModuleRecords(demoState.records)
+      deletedDemoIdsRef.current = demoState.deletedIds
       setLoadError(null)
     }
     setSearchTerm('')
@@ -298,6 +367,16 @@ export function PlacementModuleView({
     })
   }, [yearScopedRecords, statusFilter, startDate, endDate, searchTerm])
 
+  const persistDemoRecords = (updatedModuleList: RecordDetail[], deletedIds = deletedDemoIdsRef.current) => {
+    if (effectiveIsRealUser || typeof window === 'undefined') return
+    try {
+      window.localStorage.setItem(
+        DEMO_RECORDS_STORAGE_KEY,
+        JSON.stringify({ records: updatedModuleList, deletedIds })
+      )
+    } catch {}
+  }
+
   const openAddModal = () => {
     setFormError(null)
     syncMasterDefaults(directory)
@@ -328,6 +407,7 @@ export function PlacementModuleView({
         r.id === recId ? { ...r, status: 'Verified' as const } : r
       )
       setModuleRecords(updated)
+      persistDemoRecords(updated)
       if (selectedRecord?.id === recId) {
         setSelectedRecord((prev) => (prev ? { ...prev, status: 'Verified' as const } : null))
       }
@@ -365,6 +445,7 @@ export function PlacementModuleView({
         r.id === recId ? { ...r, status: 'Rejected' as const, remarks: reason } : r
       )
       setModuleRecords(updated)
+      persistDemoRecords(updated)
       if (selectedRecord?.id === recId) {
         setSelectedRecord((prev) =>
           prev ? { ...prev, status: 'Rejected' as const, remarks: reason } : null
@@ -395,7 +476,11 @@ export function PlacementModuleView({
     if (!effectiveIsRealUser) {
       if (!window.confirm('Are you sure you want to delete this record?')) return
       const updated = moduleRecords.filter((r) => r.id !== recId)
+      if (!deletedDemoIdsRef.current.includes(recId)) {
+        deletedDemoIdsRef.current = [...deletedDemoIdsRef.current, recId]
+      }
       setModuleRecords(updated)
+      persistDemoRecords(updated, deletedDemoIdsRef.current)
       if (selectedRecord?.id === recId) setSelectedRecord(null)
       setToastMessage('Record removed from module.')
       return
@@ -541,7 +626,9 @@ export function PlacementModuleView({
         details: newDetails,
       }
 
-      setModuleRecords([newRecord, ...moduleRecords])
+      const updated = [newRecord, ...moduleRecords.filter((r) => r.id !== newRecord.id)]
+      setModuleRecords(updated)
+      persistDemoRecords(updated)
       setIsAddModalOpen(false)
       setToastMessage(`New demo record added to ${record.name}.`)
       return
