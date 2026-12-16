@@ -38,6 +38,7 @@ interface ModuleViewProps {
   onExportCsv?: () => void
   isRealUser?: boolean
   userStaff?: any
+  token?: string
 }
 
 export function ModuleView(props: ModuleViewProps) {
@@ -49,6 +50,7 @@ export function ModuleView(props: ModuleViewProps) {
         academicYear={props.academicYear}
         isRealUser={props.isRealUser}
         userStaff={props.userStaff}
+        token={props.token}
       />
     )
   }
