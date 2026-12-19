@@ -2715,7 +2715,8 @@ function UsersTableView({
                                   }
                                 } catch (err) {
                                   console.error('Password reset error (full):', err)
-                                  alert(`Error: ${err.message}\n\nCheck browser console (F12) for details.\n\nMake sure:\n1. Backend running on port 8000\n2. You are logged in as Super Admin\n3. CORS is configured`)
+                                  const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred'
+                                  alert(`Error: ${errorMessage}\n\nCheck browser console (F12) for details.\n\nMake sure:\n1. Backend running on port 8000\n2. You are logged in as Super Admin\n3. CORS is configured`)
                                 }
                               }}
                               className="px-2 py-1 rounded bg-[#f59e0b] hover:bg-[#d97706] text-white border border-[#f59e0b] text-xs font-bold transition flex items-center gap-1 shadow-2xs"
