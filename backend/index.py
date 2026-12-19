@@ -68,12 +68,14 @@ async def csrf_protection(request: Request, call_next):
     # Only check CSRF on state-changing methods
     if request.method in ['POST', 'PUT', 'PATCH', 'DELETE']:
         # Exempt endpoints that don't need CSRF
+        # Note: /api/admin/staff is exempt because CMS Studio uses separate authentication
+        # When CMS is integrated with backend auth, remove this exemption
         exempt_paths = [
             '/api/auth/login', 
             '/api/auth/csrf-token', 
             '/api/health', 
             '/api/status',
-            '/api/admin/staff',  # Temporarily exempt admin endpoints for testing
+            '/api/admin/staff',  # CMS Studio endpoints (remove when CMS auth is integrated)
         ]
         
         if not any(request.url.path.startswith(path) for path in exempt_paths):

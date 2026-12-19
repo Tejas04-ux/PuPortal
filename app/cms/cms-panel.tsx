@@ -2692,9 +2692,9 @@ function UsersTableView({
                                   const { csrf_token } = await csrfRes.json()
                                   console.log('Got CSRF token:', csrf_token?.substring(0, 10) + '...')
 
-                                  // Now make the password reset request (using test endpoint temporarily)
+                                  // Now make the password reset request
                                   console.log(`Resetting password for user ID: ${numericId}`)
-                                  const res = await fetch(`http://localhost:8000/api/admin/staff/${numericId}/password-test`, {
+                                  const res = await fetch(`http://localhost:8000/api/admin/staff/${numericId}/password`, {
                                     method: 'PUT',
                                     headers: { 
                                       'Content-Type': 'application/json',

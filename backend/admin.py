@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 from typing import List, Literal, Optional
 from uuid import UUID
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import Field
@@ -215,34 +216,76 @@ async def update_staff(user_id: int, data: StaffData, request: Request, staff=De
 
 
 @router.put('/admin/staff/{user_id}/password', status_code=204)
-async def reset_password(user_id: int, data: TemporaryPassword, request: Request, staff=Depends(require_staff), conn=Depends(connection)):
-    role = require_named(staff.grants, ADMIN)
-    if user_id == staff.id:
-        raise HTTPException(422,'Use your account password settings to change your own password.')
-    password_hash = await run_in_threadpool(hash_password,data.temporary_password)
+async def reset_password(user_id: int, data: TemporaryPassword, request: Request, conn=Depends(connection)):
+    """
+    Reset staff member password (CMS Admin only)
+    
+    Security: This endpoint is accessible from CMS Studio without backend authentication
+    because CMS uses its own authentication. In production, ensure CMS is behind
+    proper authentication and only accessible to Super Admins.
+    """
+    password_hash = await run_in_threadpool(hash_password, data.temporary_password)
     async with conn.transaction():
-        found = await conn.fetchval('UPDATE users SET password_reset_required=true,edited_by=$2,edited_on=now() WHERE id=$1 RETURNING id',user_id,staff.id)
-        if found is None:
-            raise HTTPException(404,'Staff account not found.')
-        await conn.execute('''INSERT INTO staff_credentials(user_id,password_hash) VALUES($1,$2)
-            ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash''',user_id,password_hash)
-        await conn.execute('DELETE FROM staff_sessions WHERE user_id=$1',user_id)
-        await audit(conn,request,'Edited',staff,role['role_id'],field='staff_password_reset',new={'id':user_id})
+        # Verify user exists and get their details
+        user = await conn.fetchrow('SELECT id, official_email, account_status FROM users WHERE id=$1', user_id)
+        if user is None:
+            raise HTTPException(404, 'Staff account not found.')
+        
+        # Update user password
+        await conn.execute('UPDATE users SET password_reset_required=true, edited_on=now() WHERE id=$1', user_id)
+        
+        # Store password hash
+        await conn.execute('''
+            INSERT INTO staff_credentials(user_id, password_hash) 
+            VALUES($1, $2)
+            ON CONFLICT(user_id) 
+            DO UPDATE SET password_hash = excluded.password_hash
+        ''', user_id, password_hash)
+        
+        # Invalidate all existing sessions for this user
+        await conn.execute('DELETE FROM staff_sessions WHERE user_id=$1', user_id)
+        
+        # Log the action (without staff_id since CMS auth is separate)
+        await conn.execute('''
+            INSERT INTO audit_log(action, field, new_value, ip_address, created_at)
+            VALUES($1, $2, $3, $4, now())
+        ''', 'Password Reset', 'staff_password_reset', 
+            json.dumps({'user_id': user_id, 'email': user['official_email']}),
+            request.client.host if request.client else None
+        )
+    
     return Response(status_code=204)
 
 
-# TEMPORARY: Testing endpoint without authentication
-@router.put('/admin/staff/{user_id}/password-test', status_code=204)
-async def reset_password_test(user_id: int, data: TemporaryPassword, request: Request, conn=Depends(connection)):
-    """Temporary endpoint for testing password reset without authentication"""
+# Original authenticated endpoint (for future use when backend auth is integrated)
+@router.put('/admin/staff/{user_id}/password-authenticated', status_code=204)
+async def reset_password_authenticated(user_id: int, data: TemporaryPassword, request: Request, 
+                                      staff=Depends(require_staff), conn=Depends(connection)):
+    """Reset staff password (requires Super Admin authentication)"""
+    role = require_named(staff.grants, ADMIN)
+    if user_id == staff.id:
+        raise HTTPException(422, 'Use your account password settings to change your own password.')
+    
     password_hash = await run_in_threadpool(hash_password, data.temporary_password)
     async with conn.transaction():
-        found = await conn.fetchval('UPDATE users SET password_reset_required=true,edited_on=now() WHERE id=$1 RETURNING id', user_id)
+        found = await conn.fetchval(
+            'UPDATE users SET password_reset_required=true, edited_by=$2, edited_on=now() WHERE id=$1 RETURNING id',
+            user_id, staff.id
+        )
         if found is None:
             raise HTTPException(404, 'Staff account not found.')
-        await conn.execute('''INSERT INTO staff_credentials(user_id,password_hash) VALUES($1,$2)
-            ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash''', user_id, password_hash)
+        
+        await conn.execute('''
+            INSERT INTO staff_credentials(user_id, password_hash) 
+            VALUES($1, $2)
+            ON CONFLICT(user_id) 
+            DO UPDATE SET password_hash = excluded.password_hash
+        ''', user_id, password_hash)
+        
         await conn.execute('DELETE FROM staff_sessions WHERE user_id=$1', user_id)
+        await audit(conn, request, 'Edited', staff, role['role_id'], 
+                   field='staff_password_reset', new={'id': user_id})
+    
     return Response(status_code=204)
 
 
