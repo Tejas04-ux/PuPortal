@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import type { RecordType } from './accreditation-dictionary'
 import { api, errorMessage, type Directory, type RecordDetail, type RecordRow, type StaffProfile } from '@/lib/accreditation-api'
-import { CLUB_THEMES, EVENT_THEMES, parseJsonArray } from '@/lib/club-event-helpers'
+import { CLUB_THEMES, EVENT_THEMES, blockNonDigitKeyDown, parseJsonArray, sanitizeDigitsOnly } from '@/lib/club-event-helpers'
+import { ThemeMultiSelect } from './theme-multi-select'
 
 export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{catalog:RecordType[];directory:Directory;staff:StaffProfile;token:string;record?:RecordDetail;done:(id:string)=>void;cancel:()=>void}){
   const included = record ? catalog.filter(t=>t.id===record.type_id) : catalog.filter(t=>staff.add_types.includes(t.id))
@@ -64,16 +65,15 @@ export function RecordForm({catalog,directory,staff,token,record,done,cancel}:{c
         if((type===7||type===17)&&column.key==='themes'){
           const themeChoices=type===7?CLUB_THEMES:EVENT_THEMES
           return <div key={column.key} className="ops-wide"><span className="text-sm font-medium block mb-1">{column.label}</span>
-            <div className="flex flex-wrap gap-3">{themeChoices.map(theme=><label key={theme} className="inline-flex items-center gap-1.5 text-sm font-normal">
-              <input type="checkbox" checked={selectedThemes.includes(theme)} onChange={e=>setSelectedThemes(prev=>e.target.checked?[...prev,theme]:prev.filter(t=>t!==theme))}/>
-              <span>{theme}</span>
-            </label>)}</div>
+            <ThemeMultiSelect options={themeChoices} selected={selectedThemes} onChange={setSelectedThemes} />
           </div>
         }
+        const isWholeNumber=column.type==='integer'||column.type==='smallint'
+        const isDecimal=column.type.startsWith('numeric')
         return <label key={column.key}>{column.label}{column.restricted&&<span> (restricted)</span>}
           {column.options.length>0||column.type==='boolean'?<select name={column.key} defaultValue={column.type==='boolean'?(stored==null?'':stored?'yes':'no'):value}><option value="">Not supplied</option>{(column.type==='boolean'?['yes','no']:column.options).map(option=><option key={option} value={option}>{option==='yes'?'Yes':option==='no'?'No':option}</option>)}</select>
             :column.type==='jsonb'?<textarea name={column.key} rows={3} maxLength={32000} placeholder="JSON object or array" defaultValue={stored==null?'':JSON.stringify(stored,null,2)}/>
-            :<input name={column.key} disabled={disabled} required={required} maxLength={12000} placeholder={isAutoResourcePersons?'Auto-derived from speakers & organisers':undefined} type={column.type==='date'?'date':column.type==='text'?'text':'number'} min={column.type==='date'||column.type==='text'?undefined:0} step={column.type.startsWith('numeric')?'0.01':undefined} defaultValue={value}/>}
+            :<input name={column.key} disabled={disabled} required={required} maxLength={12000} placeholder={isAutoResourcePersons?'Auto-derived from speakers & organisers':undefined} type={column.type==='date'?'date':column.type==='text'?'text':'number'} min={column.type==='date'||column.type==='text'?undefined:0} step={isDecimal?'0.01':undefined} inputMode={isWholeNumber?'numeric':undefined} onKeyDown={isWholeNumber||isDecimal?(e)=>blockNonDigitKeyDown(e,isDecimal):undefined} onInput={isWholeNumber?(e)=>{e.currentTarget.value=sanitizeDigitsOnly(e.currentTarget.value)}:undefined} defaultValue={value}/>}
         </label>
       })}
     </fieldset>

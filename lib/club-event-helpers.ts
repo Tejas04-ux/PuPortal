@@ -1,4 +1,20 @@
+import type { KeyboardEvent } from 'react'
 import type { RecordDetail } from './accreditation-api'
+
+export function blockNonDigitKeyDown(event: KeyboardEvent<HTMLInputElement>, allowDecimal = false) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (['e', 'E', '+', '-'].includes(event.key) || (!allowDecimal && event.key === '.')) {
+    event.preventDefault()
+    return
+  }
+  if (event.key.length === 1 && !/^\d$/.test(event.key) && !(allowDecimal && event.key === '.')) {
+    event.preventDefault()
+  }
+}
+
+export function sanitizeDigitsOnly(value: string): string {
+  return value.replace(/\D/g, '')
+}
 
 export const CLUB_THEMES = ['Technical', 'Cultural', 'Sports', 'Social'] as const
 export const EVENT_THEMES = [

@@ -28,13 +28,16 @@ import type { Directory, RecordDetail, RecordRow } from '@/lib/accreditation-api
 import {
   CLUB_THEMES,
   EVENT_THEMES,
+  blockNonDigitKeyDown,
   computeResourcePersonsCount,
   formatDetailValue,
   getClubActivitiesAndAnalysis,
+  sanitizeDigitsOnly,
   type OutreachActivityItem,
   type SpeakerPerformerItem,
   type SponsoredEventItem,
 } from '@/lib/club-event-helpers'
+import { ThemeMultiSelect } from './theme-multi-select'
 
 interface ModuleViewProps {
   token: string
@@ -860,22 +863,11 @@ export function ModuleView({
                           <label className="module-form-label">
                             <span>{label}</span>
                           </label>
-                          <div className="flex flex-wrap gap-3 pt-1">
-                            {choices.map((theme) => (
-                              <label key={theme} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedThemes.includes(theme)}
-                                  onChange={(e) =>
-                                    setSelectedThemes((prev) =>
-                                      e.target.checked ? [...prev, theme] : prev.filter((t) => t !== theme)
-                                    )
-                                  }
-                                />
-                                <span>{theme}</span>
-                              </label>
-                            ))}
-                          </div>
+                          <ThemeMultiSelect
+                            options={choices}
+                            selected={selectedThemes}
+                            onChange={setSelectedThemes}
+                          />
                         </div>
                       )
                     }
@@ -903,8 +895,10 @@ export function ModuleView({
                                 <input
                                   type="number"
                                   min={0}
+                                  inputMode="numeric"
                                   placeholder="Amount (INR)"
                                   value={item.amount}
+                                  onKeyDown={(e) => blockNonDigitKeyDown(e, true)}
                                   onChange={(e) =>
                                     setSponsoredEvents((prev) =>
                                       prev.map((row, i) => (i === sIdx ? { ...row, amount: e.target.value } : row))
@@ -992,11 +986,15 @@ export function ModuleView({
                                 <input
                                   type="number"
                                   min={0}
+                                  inputMode="numeric"
                                   placeholder="Participants"
                                   value={item.participants ?? ''}
+                                  onKeyDown={(e) => blockNonDigitKeyDown(e)}
                                   onChange={(e) =>
                                     setOutreachActivities((prev) =>
-                                      prev.map((row, i) => (i === oIdx ? { ...row, participants: e.target.value } : row))
+                                      prev.map((row, i) =>
+                                        i === oIdx ? { ...row, participants: sanitizeDigitsOnly(e.target.value) } : row
+                                      )
                                     )
                                   }
                                   className="module-form-input"
@@ -1183,6 +1181,12 @@ export function ModuleView({
                           <input
                             type="number"
                             name={col.key}
+                            min={0}
+                            inputMode="numeric"
+                            onKeyDown={(e) => blockNonDigitKeyDown(e)}
+                            onInput={(e) => {
+                              e.currentTarget.value = sanitizeDigitsOnly(e.currentTarget.value)
+                            }}
                             readOnly={record.id === 5 && col.key === 'students_enrolled'}
                             placeholder={
   ['students_enrolled', 'students_attended', 'students_completed', 'students_certified'].includes(col.key)
