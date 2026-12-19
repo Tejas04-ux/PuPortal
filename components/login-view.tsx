@@ -204,55 +204,9 @@ export function LoginView({
           return
         }
         
-        // Not a backend account - check localStorage as fallback for self-registered users
-        let registeredUsers: RegisteredStaffUser[] = []
-        try {
-          const stored = localStorage.getItem('pu_registered_users')
-          if (stored) registeredUsers = JSON.parse(stored)
-        } catch {}
-
-        const foundLocalUser = registeredUsers.find((u) => u.email === cleanEmail)
-
-        if (foundLocalUser) {
-          // Check approval status
-          if (foundLocalUser.status === 'Pending Approval') {
-            throw new Error(
-              'Account pending verification. Your registration is awaiting Super Admin approval in CMS. Please wait for acceptance.'
-            )
-          }
-
-          if (foundLocalUser.status === 'Rejected') {
-            throw new Error(
-              'Registration rejected. Your account application was declined. Please contact the IQAC office.'
-            )
-          }
-
-          // Verify password for localStorage accounts
-          if (foundLocalUser.password && foundLocalUser.password !== password) {
-            throw new Error('Incorrect password. Please check your credentials and try again.')
-          }
-
-          // Successfully authenticated from localStorage
-          const realProfile: StaffProfile = {
-            id: parseInt(foundLocalUser.id.replace(/\D/g, '').substring(0, 5)) || 2,
-            name: foundLocalUser.name,
-            email: foundLocalUser.email,
-            school_id: 1,
-            department_id: 1,
-            roles: [foundLocalUser.requestedRole],
-            password_reset_required: false,
-            add_types: Array.from({ length: 25 }, (_, i) => i + 1),
-          }
-
-          localStorage.setItem('pu_current_real_user', JSON.stringify(realProfile))
-          onSuccess('real-user-session-' + foundLocalUser.id, realProfile)
-          return
-        }
-
-        // No account found anywhere
-        throw new Error(
-          'Invalid credentials. If you don\'t have an account, contact your administrator to create one for you.'
-        )
+        // Re-throw backend error - no localStorage fallback
+        // Backend database is the single source of truth for authentication
+        throw backendErr
       }
     } catch (err) {
       setError(errorMessage(err))
