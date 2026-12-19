@@ -408,7 +408,15 @@ export function computeUserCapabilities(
   }
 }
 
-export function CmsPanel() {
+export function CmsPanel({
+  sessionToken,
+  userProfile,
+  onLogout,
+}: {
+  sessionToken?: string
+  userProfile?: any
+  onLogout?: () => void
+}) {
   const [activeTable, setActiveTable] = useState<TableId>('users')
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedRow, setSelectedRow] = useState<any>(null)
@@ -1004,6 +1012,23 @@ export function CmsPanel() {
             <span className="w-2 h-2 rounded-full bg-[#10b981] animate-pulse" />
             <span>Supabase Pooler: aws-1-ap-northeast-1</span>
           </div>
+
+          {userProfile && (
+            <div className="flex items-center gap-2">
+              <div className="text-right hidden sm:block">
+                <div className="text-xs font-semibold text-white">{userProfile.name}</div>
+                <div className="text-[10px] text-[#ebc992]">{userProfile.email}</div>
+              </div>
+              {onLogout && (
+                <button
+                  onClick={onLogout}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-white/10 hover:bg-white/15 text-white border border-white/20 transition"
+                >
+                  Logout
+                </button>
+              )}
+            </div>
+          )}
 
           <a
             href="https://supabase.com/dashboard/project/yvzawbvvkwrmkwtvbhkm/editor"
