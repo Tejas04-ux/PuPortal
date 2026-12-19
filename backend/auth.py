@@ -20,6 +20,14 @@ ACTIVE = '''u.account_status='Active' AND (u.joining_date IS NULL OR u.joining_d
     AND (u.leaving_date IS NULL OR u.leaving_date >= CURRENT_DATE)'''
 
 
+@router.get('/csrf-token')
+async def get_csrf_token(request: Request):
+    """Generate and return CSRF token for authenticated sessions"""
+    if 'csrf_token' not in request.session:
+        request.session['csrf_token'] = secrets.token_hex(32)
+    return {'csrf_token': request.session['csrf_token']}
+
+
 class Login(BaseModel):
     model_config = ConfigDict(extra='forbid')
     email: str = Field(min_length=3, max_length=254)

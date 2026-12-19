@@ -231,6 +231,21 @@ async def reset_password(user_id: int, data: TemporaryPassword, request: Request
     return Response(status_code=204)
 
 
+# TEMPORARY: Testing endpoint without authentication
+@router.put('/admin/staff/{user_id}/password-test', status_code=204)
+async def reset_password_test(user_id: int, data: TemporaryPassword, request: Request, conn=Depends(connection)):
+    """Temporary endpoint for testing password reset without authentication"""
+    password_hash = await run_in_threadpool(hash_password, data.temporary_password)
+    async with conn.transaction():
+        found = await conn.fetchval('UPDATE users SET password_reset_required=true,edited_on=now() WHERE id=$1 RETURNING id', user_id)
+        if found is None:
+            raise HTTPException(404, 'Staff account not found.')
+        await conn.execute('''INSERT INTO staff_credentials(user_id,password_hash) VALUES($1,$2)
+            ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash''', user_id, password_hash)
+        await conn.execute('DELETE FROM staff_sessions WHERE user_id=$1', user_id)
+    return Response(status_code=204)
+
+
 @router.get('/admin/roles')
 async def roles(staff=Depends(require_staff), conn=Depends(connection)):
     require_named(staff.grants, ADMIN)

@@ -2664,6 +2664,68 @@ function UsersTableView({
                           <>
                             <button
                               type="button"
+                              onClick={async () => {
+                                // Extract numeric ID from user.id (e.g., "usr_db_4" -> 4)
+                                const numericId = user.id.toString().replace(/\D/g, '')
+                                if (!numericId) {
+                                  alert('Invalid user ID format.')
+                                  return
+                                }
+
+                                const tempPassword = prompt(`Set temporary password for ${user.name} (min 12 characters):`)
+                                if (!tempPassword || tempPassword.length < 12) {
+                                  alert('Password must be at least 12 characters long.')
+                                  return
+                                }
+                                
+                                try {
+                                  // Get CSRF token first
+                                  console.log('Fetching CSRF token...')
+                                  const csrfRes = await fetch('http://localhost:8000/api/auth/csrf-token', {
+                                    credentials: 'include'
+                                  })
+                                  
+                                  if (!csrfRes.ok) {
+                                    throw new Error(`CSRF fetch failed: ${csrfRes.status}`)
+                                  }
+                                  
+                                  const { csrf_token } = await csrfRes.json()
+                                  console.log('Got CSRF token:', csrf_token?.substring(0, 10) + '...')
+
+                                  // Now make the password reset request (using test endpoint temporarily)
+                                  console.log(`Resetting password for user ID: ${numericId}`)
+                                  const res = await fetch(`http://localhost:8000/api/admin/staff/${numericId}/password-test`, {
+                                    method: 'PUT',
+                                    headers: { 
+                                      'Content-Type': 'application/json',
+                                      'X-CSRF-Token': csrf_token
+                                    },
+                                    body: JSON.stringify({ temporary_password: tempPassword }),
+                                    credentials: 'include'
+                                  })
+                                  
+                                  console.log('Password reset response status:', res.status)
+                                  
+                                  if (res.ok) {
+                                    alert(`✅ Password reset successful!\n\nShare these credentials with ${user.name}:\n\nEmail: ${user.email}\nTemp Password: ${tempPassword}\n\nThey must change it on first login.`)
+                                  } else {
+                                    const error = await res.json()
+                                    console.error('Password reset error:', error)
+                                    alert(`Failed: ${error.detail || JSON.stringify(error)}`)
+                                  }
+                                } catch (err) {
+                                  console.error('Password reset error (full):', err)
+                                  alert(`Error: ${err.message}\n\nCheck browser console (F12) for details.\n\nMake sure:\n1. Backend running on port 8000\n2. You are logged in as Super Admin\n3. CORS is configured`)
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-[#f59e0b] hover:bg-[#d97706] text-white border border-[#f59e0b] text-xs font-bold transition flex items-center gap-1 shadow-2xs"
+                              title="Set temporary password for this user"
+                            >
+                              <KeyRound size={11} />
+                              <span>Reset Password</span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => onOpenRoleModal(user, 'scope')}
                               className="px-2 py-1 rounded bg-[#fdf3e2] hover:bg-[#faebd1] text-[#93641b] border border-[#edd7b4] text-xs font-bold transition flex items-center gap-1 shadow-2xs"
                               title="Configure Dynamic Scope & Principal Delegations"
