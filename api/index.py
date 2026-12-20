@@ -3,13 +3,13 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
-from backend import admin, auth, records, reports
+from backend import admin, auth, faculty, records, reports
 from backend.db import CATALOG, LOG, ROOT, TYPES, lifespan
 
 app = FastAPI(title='Pillai Accreditation API', version='2.0', docs_url='/api/docs', redoc_url=None,
               openapi_url='/api/openapi.json', swagger_ui_oauth2_redirect_url=None, lifespan=lifespan)
 
-for router in (auth.router, admin.router, records.router, reports.router):
+for router in (auth.router, admin.router, records.router, faculty.router, faculty.list_router, reports.router):
     app.include_router(router)
 
 

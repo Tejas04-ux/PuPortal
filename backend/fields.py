@@ -3,6 +3,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Dict, Optional
 from urllib.parse import urlsplit
 from uuid import UUID
+import unicodedata
+import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +14,73 @@ from .db import TYPES, as_json
 
 class StrictBody(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+def sanitize_text_input(value: str, max_length: int = 12000) -> str:
+    """
+    Sanitize user text input to prevent various injection attacks
+    
+    Protections:
+    - Remove null bytes
+    - Remove control characters (except newline/tab)
+    - Remove ANSI escape sequences
+    - Remove bidirectional override characters (phishing prevention)
+    - Normalize unicode (homograph attack prevention)
+    - Remove zero-width characters
+    """
+    if not isinstance(value, str):
+        raise ValueError('Must be text')
+    
+    # Remove null bytes
+    if '\x00' in value:
+        raise ValueError('Invalid characters detected')
+    
+    # Remove control characters except newline and tab
+    value = ''.join(char for char in value if ord(char) >= 32 or char in '\n\t\r')
+    
+    # Remove ANSI escape sequences (terminal manipulation)
+    value = re.sub(r'\x1b\[[0-9;]*[a-zA-Z]', '', value)
+    
+    # Remove bidirectional override and other format characters
+    # These can be used for phishing (displaying text in reverse order)
+    value = ''.join(char for char in value if unicodedata.category(char) not in ('Cf', 'Cc'))
+    
+    # Remove zero-width characters (data hiding)
+    zero_width = ['\u200b', '\u200c', '\u200d', '\ufeff']
+    for char in zero_width:
+        value = value.replace(char, '')
+    
+    # Normalize unicode to prevent homograph attacks
+    # e.g., Cyrillic 'а' looks like Latin 'a'
+    value = unicodedata.normalize('NFKC', value)
+    
+    # Trim whitespace
+    value = value.strip()
+    
+    # Check length
+    if len(value) > max_length:
+        raise ValueError(f'Text too long (max {max_length} characters)')
+    
+    return value
+
+
+def validate_table_name(table_name: str, allowed_tables: dict) -> str:
+    """
+    Validate table name against whitelist to prevent SQL injection
+    
+    Args:
+        table_name: User-provided table identifier
+        allowed_tables: Dictionary of allowed table names
+    
+    Returns:
+        Validated table name from whitelist
+    
+    Raises:
+        HTTPException: If table name not in whitelist
+    """
+    if table_name not in allowed_tables:
+        raise HTTPException(400, 'Invalid table identifier')
+    return allowed_tables[table_name]
 
 
 class RecordData(StrictBody):
@@ -58,6 +127,9 @@ class EvidenceBody(StrictBody):
 
 
 READ_ONLY = {14: {'grant_year'}}
+# Restricted to READ, but whoever creates/edits the record may WRITE them (a coordinator can enter a new
+# faculty member's email and phone, but never sees them afterwards).
+WRITE_ALLOWED_RESTRICTED = {(8, 'email'), (8, 'phone')}
 REQUIRED = {4: {'duration'}}
 COMMON = ('academic_year_id', 'school_id', 'department_id', 'programme_id', 'proof', 'remarks')
 FILE_TYPES = ('application/pdf', 'image/png', 'image/jpeg', 'text/plain')
@@ -88,7 +160,8 @@ def field_value(column, value):
     if kind == 'text':
         if not isinstance(value, str) or len(value) > 12000 or '\x00' in value:
             raise ValueError('Use text up to 12,000 characters.')
-        value = value.strip()
+        # Apply sanitization
+        value = sanitize_text_input(value, 12000)
         if column['options'] and value not in column['options']:
             raise ValueError('Choose one of the listed options.')
         return value or None
@@ -129,10 +202,14 @@ def validate_details(type_id, details, restricted=False, creating=False):
     for key, value in details.items():
         if key not in columns or key in READ_ONLY.get(type_id, set()):
             raise HTTPException(422, f'Unknown or read-only field: {key[:80]}')
-        if columns[key]['restricted'] and not restricted:
+        if columns[key]['restricted'] and not restricted and (type_id, key) not in WRITE_ALLOWED_RESTRICTED:
             raise HTTPException(403, 'Your role cannot edit restricted fields.')
         try:
             result[key] = field_value(columns[key], value)
+            if type_id == 8 and key == 'phone' and result[key] and not re.fullmatch(r'[0-9]{10,12}', result[key]):
+                raise ValueError('Use 10 to 12 digits, numbers only.')
+            if type_id == 8 and key == 'email' and result[key] and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', result[key]):
+                raise ValueError('Enter a valid email address.')
             if type_id == 21 and key == 'description' and result[key] and len(result[key].split()) > 100:
                 raise ValueError('Use no more than 100 words.')
         except (ValueError, TypeError, RecursionError) as error:

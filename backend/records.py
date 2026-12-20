@@ -14,6 +14,8 @@ from .fields import COMMON, FILE_TYPES, EvidenceBody, LinkRecord, NewRecord, Rea
 router = APIRouter(prefix='/api/records', tags=['Accreditation records'])
 STATES = Literal['Draft', 'Submitted', 'Verified']
 
+# Limiter will be accessed from app.state.limiter instead of importing
+
 
 async def get_record(conn, staff, record_id, lock=False):
     suffix = ' FOR UPDATE OF r' if lock else ''

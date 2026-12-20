@@ -353,88 +353,67 @@ CREATE TABLE faculty_profiles (
   photo text,
   gender text,
   date_of_birth date,
-  category text CHECK (category IN ('General', 'SC', 'ST', 'OBC', 'EWS')),
+  email text,
+  phone text,
   designation text,
-  employment_type text CHECK (employment_type IN ('Full-time', 'Part-time', 'Visiting', 'Contract')),
-  nature_of_appointment text CHECK (nature_of_appointment IN ('Regular', 'Ad-hoc', 'Contract', 'Visiting')),
-  cadre text CHECK (cadre IN ('Teaching', 'Non-teaching')),
-  pay_scale_pay_level text,
-  university_approval_status text,
-  university_approval_ref_no text,
+  employment_type text CHECK (employment_type IN ('Permanent', 'Contractual', 'Visiting')),
+  cadre text CHECK (cadre IN ('Professor', 'Assistant Professor', 'Ad-hoc', 'Visiting')),
+  teaching_experience numeric(16,2) CHECK (teaching_experience >= 0),
+  industry_experience numeric(16,2) CHECK (industry_experience >= 0),
+  research_experience numeric(16,2) CHECK (research_experience >= 0),
+  employment_status text CHECK (employment_status IN ('Active', 'Resigned', 'Retired')),
+  university_approval_status text CHECK (university_approval_status IN ('Approved', 'Pending', 'Not Approved')),
+  university_approval_reference_number text,
   joining_date date,
   date_of_last_promotion date,
   leaving_date date,
-  employment_status text CHECK (employment_status IN ('Active', 'On Leave', 'Resigned', 'Retired')),
-  highest_qualification text,
-  ug_education_details text,
-  pg_education_details text,
-  phd_education_details text,
-  certifications text,
   phd boolean,
   phd_university text,
   phd_award_year smallint,
   recognised_phd_guide boolean,
-  number_of_scholars_registered integer CHECK (number_of_scholars_registered >= 0),
-  specialisation text,
-  research_interests text,
-  total_experience jsonb,
-  email text,
-  phone text,
+  number_of_research_scholars_registered integer CHECK (number_of_research_scholars_registered >= 0),
+  additional_responsibilities text,
   orcid_id text,
   scopus_id text,
   google_scholar_id text,
-  vidwan_or_other_research_profile_link text,
-  sanctioned_posts jsonb,
-  previous_experience jsonb,
-  phd_guidance jsonb,
   FOREIGN KEY(record_id,type_id) REFERENCES records(id,type_id) ON DELETE CASCADE
 );
-COMMENT ON COLUMN faculty_profiles.employee_id IS 'Employee ID (restricted)';
+COMMENT ON COLUMN faculty_profiles.employee_id IS 'Employee ID';
 COMMENT ON COLUMN faculty_profiles.name IS 'Name (Title, First, Middle, Last)';
 COMMENT ON COLUMN faculty_profiles.photo IS 'Photo';
 COMMENT ON COLUMN faculty_profiles.gender IS 'Gender';
-COMMENT ON COLUMN faculty_profiles.date_of_birth IS 'Date of Birth (restricted)';
-COMMENT ON COLUMN faculty_profiles.category IS 'Category (General / SC / ST / OBC / EWS)';
+COMMENT ON COLUMN faculty_profiles.date_of_birth IS 'Date of Birth';
+COMMENT ON COLUMN faculty_profiles.email IS 'Email (restricted)';
+COMMENT ON COLUMN faculty_profiles.phone IS 'Phone (restricted)';
 COMMENT ON COLUMN faculty_profiles.designation IS 'Designation';
-COMMENT ON COLUMN faculty_profiles.employment_type IS 'Employment Type (Full-time / Part-time / Visiting / Contract)';
-COMMENT ON COLUMN faculty_profiles.nature_of_appointment IS 'Nature of Appointment (Regular / Ad-hoc / Contract / Visiting)';
-COMMENT ON COLUMN faculty_profiles.cadre IS 'Cadre (Teaching / Non-teaching)';
-COMMENT ON COLUMN faculty_profiles.pay_scale_pay_level IS 'Pay Scale / Pay Level';
-COMMENT ON COLUMN faculty_profiles.university_approval_status IS 'University Approval Status';
-COMMENT ON COLUMN faculty_profiles.university_approval_ref_no IS 'University Approval Ref No';
+COMMENT ON COLUMN faculty_profiles.employment_type IS 'Employment Type (Permanent / Contractual / Visiting)';
+COMMENT ON COLUMN faculty_profiles.cadre IS 'Cadre (Professor / Assistant Professor / Ad-hoc / Visiting)';
+COMMENT ON COLUMN faculty_profiles.teaching_experience IS 'Teaching Experience (Years)';
+COMMENT ON COLUMN faculty_profiles.industry_experience IS 'Industry Experience (Years)';
+COMMENT ON COLUMN faculty_profiles.research_experience IS 'Research Experience (Years)';
+COMMENT ON COLUMN faculty_profiles.employment_status IS 'Employment Status (Active / Resigned / Retired)';
+COMMENT ON COLUMN faculty_profiles.university_approval_status IS 'University Approval Status (Approved / Pending / Not Approved)';
+COMMENT ON COLUMN faculty_profiles.university_approval_reference_number IS 'University Approval Reference Number';
 COMMENT ON COLUMN faculty_profiles.joining_date IS 'Joining Date';
 COMMENT ON COLUMN faculty_profiles.date_of_last_promotion IS 'Date of Last Promotion';
 COMMENT ON COLUMN faculty_profiles.leaving_date IS 'Leaving Date';
-COMMENT ON COLUMN faculty_profiles.employment_status IS 'Employment Status (Active / On Leave / Resigned / Retired)';
-COMMENT ON COLUMN faculty_profiles.highest_qualification IS 'Highest Qualification';
-COMMENT ON COLUMN faculty_profiles.ug_education_details IS 'UG Education Details';
-COMMENT ON COLUMN faculty_profiles.pg_education_details IS 'PG Education Details';
-COMMENT ON COLUMN faculty_profiles.phd_education_details IS 'PhD Education Details';
-COMMENT ON COLUMN faculty_profiles.certifications IS 'Certifications (Diploma, etc.)';
 COMMENT ON COLUMN faculty_profiles.phd IS 'PhD (Yes / No)';
 COMMENT ON COLUMN faculty_profiles.phd_university IS 'PhD University';
 COMMENT ON COLUMN faculty_profiles.phd_award_year IS 'PhD Award Year';
 COMMENT ON COLUMN faculty_profiles.recognised_phd_guide IS 'Recognised PhD Guide (Yes / No)';
-COMMENT ON COLUMN faculty_profiles.number_of_scholars_registered IS 'Number of Scholars Registered';
-COMMENT ON COLUMN faculty_profiles.specialisation IS 'Specialisation';
-COMMENT ON COLUMN faculty_profiles.research_interests IS 'Research Interests';
-COMMENT ON COLUMN faculty_profiles.total_experience IS 'Total Experience (Teaching / Industry / Research)';
-COMMENT ON COLUMN faculty_profiles.email IS 'Email (restricted)';
-COMMENT ON COLUMN faculty_profiles.phone IS 'Phone (restricted)';
+COMMENT ON COLUMN faculty_profiles.number_of_research_scholars_registered IS 'Number of Research Scholars Registered';
+COMMENT ON COLUMN faculty_profiles.additional_responsibilities IS 'Additional Responsibilities (optional)';
 COMMENT ON COLUMN faculty_profiles.orcid_id IS 'ORCID ID';
 COMMENT ON COLUMN faculty_profiles.scopus_id IS 'Scopus ID';
 COMMENT ON COLUMN faculty_profiles.google_scholar_id IS 'Google Scholar ID';
-COMMENT ON COLUMN faculty_profiles.vidwan_or_other_research_profile_link IS 'Vidwan or Other Research Profile Link';
-COMMENT ON COLUMN faculty_profiles.sanctioned_posts IS 'Sanctioned Posts (per department, designation, year)';
-COMMENT ON COLUMN faculty_profiles.previous_experience IS 'Previous Experience (Employer, Role, From, To)';
-COMMENT ON COLUMN faculty_profiles.phd_guidance IS 'PhD Guidance (Scholar, Status, Thesis Title)';
 INSERT INTO record_types VALUES (9,'Programs Attended by Faculty');
 CREATE TABLE faculty_programs (
   record_id uuid PRIMARY KEY,
   type_id smallint GENERATED ALWAYS AS (9) STORED,
   faculty_name text,
+  faculty_employee_id text,
   program_title text,
-  type text CHECK (type IN ('Workshop', 'Seminar', 'Orientation', 'STTP', 'FDP', 'Conference')),
+  type text CHECK (type IN ('Workshop', 'Seminar', 'STTP', 'FDP', 'Conference', 'Certificate Program')),
   role text CHECK (role IN ('Participant', 'Presenter', 'Session Chair', 'Resource Person')),
   organised_by text,
   location text,
@@ -447,16 +426,14 @@ CREATE TABLE faculty_programs (
   program_website_or_brochure_link text,
   funded_by_the_organiser boolean,
   financial_support_given boolean,
-  sponsoring_body_for_the_support text CHECK (sponsoring_body_for_the_support IN ('Institution', 'AICTE', 'University', 'Other')),
-  support_type text,
-  amount_supported numeric(16,2) CHECK (amount_supported >= 0),
   key_learning_or_outcome text,
   CHECK(end_date >= start_date),
   FOREIGN KEY(record_id,type_id) REFERENCES records(id,type_id) ON DELETE CASCADE
 );
 COMMENT ON COLUMN faculty_programs.faculty_name IS 'Faculty Name';
+COMMENT ON COLUMN faculty_programs.faculty_employee_id IS 'Faculty Employee ID';
 COMMENT ON COLUMN faculty_programs.program_title IS 'Program Title';
-COMMENT ON COLUMN faculty_programs.type IS 'Type (Workshop / Seminar / Orientation / STTP / FDP / Conference)';
+COMMENT ON COLUMN faculty_programs.type IS 'Type (Workshop / Seminar / STTP / FDP / Conference / Certificate Program)';
 COMMENT ON COLUMN faculty_programs.role IS 'Role (Participant / Presenter / Session Chair / Resource Person)';
 COMMENT ON COLUMN faculty_programs.organised_by IS 'Organised By';
 COMMENT ON COLUMN faculty_programs.location IS 'Location';
@@ -469,9 +446,6 @@ COMMENT ON COLUMN faculty_programs.number_of_hours IS 'Number of Hours';
 COMMENT ON COLUMN faculty_programs.program_website_or_brochure_link IS 'Program Website or Brochure Link';
 COMMENT ON COLUMN faculty_programs.funded_by_the_organiser IS 'Funded by the Organiser (Yes / No)';
 COMMENT ON COLUMN faculty_programs.financial_support_given IS 'Financial Support Given (Yes / No)';
-COMMENT ON COLUMN faculty_programs.sponsoring_body_for_the_support IS 'Sponsoring Body for the Support (Institution / AICTE / University / Other)';
-COMMENT ON COLUMN faculty_programs.support_type IS 'Support Type (Registration fee / Travel / Accommodation / Membership fee)';
-COMMENT ON COLUMN faculty_programs.amount_supported IS 'Amount Supported';
 COMMENT ON COLUMN faculty_programs.key_learning_or_outcome IS 'Key Learning or Outcome';
 INSERT INTO record_types VALUES (10,'Faculty Interaction with Outside World');
 CREATE TABLE faculty_interactions (
@@ -1321,6 +1295,14 @@ CREATE TABLE sign_in_limits (
   attempts integer NOT NULL,
   expires_at timestamptz NOT NULL
 );
+CREATE TABLE account_lockouts (
+  user_id bigint PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  locked_until timestamptz NOT NULL,
+  failed_attempts integer NOT NULL DEFAULT 0,
+  last_attempt_at timestamptz NOT NULL DEFAULT now(),
+  locked_by_admin boolean NOT NULL DEFAULT false
+);
+CREATE INDEX account_lockouts_expires ON account_lockouts(locked_until);
 CREATE TABLE record_evidence (
   record_id uuid PRIMARY KEY REFERENCES records ON DELETE CASCADE,
   filename text NOT NULL,
@@ -1387,5 +1369,80 @@ BEGIN
 END $$;
 
 REVOKE ALL ON staff_credentials, staff_sessions, sign_in_limits, record_evidence FROM PUBLIC;
+-- Child tables for module 08 (Faculty Profile) and module 09 (Programs Attended by Faculty).
+-- Included by database/build.py for fresh installs; mirrored in
+-- database/migrations/2026-12-18_faculty_modules.sql for databases that already exist.
+
+CREATE TABLE IF NOT EXISTS faculty_specialisations (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  record_id uuid NOT NULL REFERENCES faculty_profiles(record_id) ON DELETE CASCADE,
+  specialisation text NOT NULL CHECK (length(trim(specialisation)) BETWEEN 1 AND 200),
+  UNIQUE (record_id, specialisation)
+);
+
+CREATE TABLE IF NOT EXISTS faculty_guide_scopes (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  record_id uuid NOT NULL REFERENCES faculty_profiles(record_id) ON DELETE CASCADE,
+  school_id bigint NOT NULL REFERENCES schools,
+  department_id bigint NOT NULL,
+  programme_id bigint,
+  domain text CHECK (domain IS NULL OR length(trim(domain)) BETWEEN 1 AND 200),
+  FOREIGN KEY (department_id, school_id) REFERENCES departments(id, school_id),
+  FOREIGN KEY (programme_id, department_id) REFERENCES programmes(id, department_id)
+);
+CREATE INDEX IF NOT EXISTS faculty_guide_scopes_record ON faculty_guide_scopes(record_id);
+CREATE INDEX IF NOT EXISTS faculty_guide_scopes_dept ON faculty_guide_scopes(school_id, department_id);
+
+CREATE TABLE IF NOT EXISTS faculty_program_proofs (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  record_id uuid NOT NULL REFERENCES faculty_programs(record_id) ON DELETE CASCADE,
+  proof_type text NOT NULL CHECK (proof_type IN ('Certificate','Brochure','Invitation','Sanction Letter','Funding Proof','Other')),
+  kind text NOT NULL CHECK (kind IN ('file','link')),
+  url text,
+  filename text,
+  content_type text,
+  content bytea,
+  added_on timestamptz NOT NULL DEFAULT now(),
+  CHECK (
+    (kind = 'link' AND url IS NOT NULL AND filename IS NULL AND content_type IS NULL AND content IS NULL)
+    OR
+    (kind = 'file' AND url IS NULL AND filename IS NOT NULL AND content_type IS NOT NULL
+       AND content IS NOT NULL AND octet_length(content) BETWEEN 1 AND 3145728)
+  )
+);
+CREATE INDEX IF NOT EXISTS faculty_program_proofs_record ON faculty_program_proofs(record_id);
+
+CREATE TABLE IF NOT EXISTS faculty_program_funding (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  record_id uuid NOT NULL REFERENCES faculty_programs(record_id) ON DELETE CASCADE,
+  sponsoring_body text NOT NULL CHECK (sponsoring_body IN ('Institution','AICTE','University','Other')),
+  support_type text NOT NULL CHECK (support_type IN ('Registration fee','Travel','Accommodation','Membership fee')),
+  amount numeric(16,2) NOT NULL CHECK (amount >= 0)
+);
+CREATE INDEX IF NOT EXISTS faculty_program_funding_record ON faculty_program_funding(record_id);
+
+REVOKE ALL ON faculty_specialisations, faculty_guide_scopes, faculty_program_proofs, faculty_program_funding FROM PUBLIC;
+
+-- Previous experience (module 08): one row per earlier employer.
+CREATE TABLE IF NOT EXISTS faculty_previous_experience (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  record_id uuid NOT NULL REFERENCES faculty_profiles(record_id) ON DELETE CASCADE,
+  employer text NOT NULL CHECK (length(trim(employer)) BETWEEN 1 AND 200),
+  role text NOT NULL CHECK (length(trim(role)) BETWEEN 1 AND 200),
+  from_date date NOT NULL,
+  to_date date,
+  CHECK (to_date IS NULL OR to_date >= from_date)
+);
+CREATE INDEX IF NOT EXISTS faculty_previous_experience_record ON faculty_previous_experience(record_id);
+
+-- Photo (module 08): one image per profile.
+CREATE TABLE IF NOT EXISTS faculty_profile_photos (
+  record_id uuid PRIMARY KEY REFERENCES faculty_profiles(record_id) ON DELETE CASCADE,
+  content_type text NOT NULL CHECK (content_type IN ('image/png','image/jpeg')),
+  content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 2097152),
+  updated_on timestamptz NOT NULL DEFAULT now()
+);
+
+REVOKE ALL ON faculty_previous_experience, faculty_profile_photos FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA accreditation FROM PUBLIC;
 COMMIT;

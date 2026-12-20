@@ -16,6 +16,14 @@ router = APIRouter(prefix='/api', tags=['Administration and master data'])
 Text = Field(min_length=1, max_length=200)
 Id = Field(gt=0)
 
+# Whitelist of allowed table names for SQL injection prevention
+ALLOWED_MASTER_TABLES = {
+    'schools': 'schools',
+    'departments': 'departments',
+    'programmes': 'programmes',
+    'academic_years': 'academic_years'
+}
+
 
 class School(StrictBody):
     name: str = Text
