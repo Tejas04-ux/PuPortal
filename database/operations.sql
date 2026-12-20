@@ -13,6 +13,14 @@ CREATE TABLE sign_in_limits (
   attempts integer NOT NULL,
   expires_at timestamptz NOT NULL
 );
+CREATE TABLE account_lockouts (
+  user_id bigint PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  locked_until timestamptz NOT NULL,
+  failed_attempts integer NOT NULL DEFAULT 0,
+  last_attempt_at timestamptz NOT NULL DEFAULT now(),
+  locked_by_admin boolean NOT NULL DEFAULT false
+);
+CREATE INDEX account_lockouts_expires ON account_lockouts(locked_until);
 CREATE TABLE record_evidence (
   record_id uuid PRIMARY KEY REFERENCES records ON DELETE CASCADE,
   filename text NOT NULL,

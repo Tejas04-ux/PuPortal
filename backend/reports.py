@@ -11,6 +11,8 @@ from .records import record_details
 
 router = APIRouter(prefix='/api', tags=['Reports and audit'])
 
+# Limiter will be accessed from app.state.limiter instead of importing
+
 
 def csv_cell(value):
     if value is None:

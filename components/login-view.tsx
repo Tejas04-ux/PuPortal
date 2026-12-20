@@ -70,31 +70,8 @@ export function LoginView({
   const [regRole, setRegRole] = useState('Faculty')
   const [regPassword, setRegPassword] = useState('')
 
-  // Pre-seed default pending registration for demo if not already stored
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('pu_registered_users')
-      if (!stored) {
-        const initialUsers: RegisteredStaffUser[] = [
-          {
-            id: 'usr_reg_001',
-            empId: 'EMP002',
-            name: 'Pranay Nair',
-            email: 'pranaynair05@gmail.com',
-            staffType: 'Teaching',
-            designation: 'Assistant Professor',
-            school: 'School of Engineering',
-            department: 'Computer Engineering',
-            requestedRole: 'Faculty',
-            password: 'Pillai@123',
-            status: 'Pending Approval',
-            createdOn: new Date().toISOString().slice(0, 10),
-          },
-        ]
-        localStorage.setItem('pu_registered_users', JSON.stringify(initialUsers))
-      }
-    } catch {}
-  }, [])
+  // Registration removed - all accounts must be created by Super Admin via /api/admin/staff endpoint
+  // This ensures proper backend validation and security controls
 
   // Handle Account Registration
   async function handleRegister(e: FormEvent<HTMLFormElement>) {

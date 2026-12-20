@@ -30,3 +30,7 @@ __pycache__/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local markdown guides & reports
+*.md
+!README.md

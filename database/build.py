@@ -9,6 +9,9 @@ def ident(s): return re.sub(r'[^a-z0-9]+','_',s.lower()).strip('_')[:60]
 sql = [(root/'database/core.sql').read_text()]
 fields_by_type = {
     (8, 'name'): ('jsonb', []),
+    (8, 'teaching_experience'): ('numeric(16,2)', []),
+    (8, 'industry_experience'): ('numeric(16,2)', []),
+    (8, 'research_experience'): ('numeric(16,2)', []),
     (15, 'published_unpublished'): ('text', ['Published', 'Unpublished']),
     (17, 'themes'): ('jsonb', []),
     (17, 'feedback_collected'): ('boolean', []),
@@ -60,6 +63,7 @@ for rec,table in zip(records,names):
 sql += [
     'ALTER TABLE users ADD FOREIGN KEY(faculty_profile_id) REFERENCES faculty_profiles(record_id);',
     (root/'database/operations.sql').read_text().rstrip(),
+    (root/'database/faculty.sql').read_text().rstrip(),
     'REVOKE ALL ON ALL TABLES IN SCHEMA accreditation FROM PUBLIC;',
     'COMMIT;',
 ]

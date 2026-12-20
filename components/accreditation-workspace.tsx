@@ -36,6 +36,8 @@ import { TopHeader } from './top-header'
 import { ReportsView } from './reports-view'
 import { BulkImportView } from './bulk-import-view'
 import { ModuleView } from './module-view'
+import { FacultyModuleView } from './faculty-modules'
+import { isFacultyModule } from '@/lib/faculty-api'
 import { LoginView } from './login-view'
 import { DashboardOverview } from './dashboard-overview'
 import { MasterDataRbacView } from './master-data-rbac-view'
@@ -315,7 +317,16 @@ export default function Workspace({
               )}
 
               {/* View: Specific Module View */}
-              {activeNav.startsWith('module-') && activeModuleRecord && (
+              {activeNav.startsWith('module-') && activeModuleRecord && isFacultyModule(activeModuleRecord.id) && token && !token.startsWith('demo-') && staff && (
+                <FacultyModuleView
+                  key={activeModuleRecord.id}
+                  record={activeModuleRecord}
+                  categoryName={activeModuleCategory}
+                  token={token}
+                  staff={staff}
+                />
+              )}
+              {activeNav.startsWith('module-') && activeModuleRecord && !(isFacultyModule(activeModuleRecord.id) && token && !token.startsWith('demo-') && staff) && (
                 <ModuleView
                   record={activeModuleRecord}
                   categoryName={activeModuleCategory}
@@ -323,7 +334,6 @@ export default function Workspace({
                   onExportCsv={() => {}}
                   isRealUser={Boolean(token && !token.startsWith('demo-'))}
                   userStaff={staff}
-                  token={token}
                 />
               )}
 

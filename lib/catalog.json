@@ -1133,45 +1133,34 @@
     "id": 8,
     "name": "Faculty Profile",
     "fields": [
-      "Employee ID (restricted)",
+      "Employee ID",
       "Name (Title, First, Middle, Last)",
       "Photo",
       "Gender",
-      "Date of Birth (restricted)",
-      "Category (General / SC / ST / OBC / EWS)",
+      "Date of Birth",
+      "Email (restricted)",
+      "Phone (restricted)",
       "Designation",
-      "Employment Type (Full-time / Part-time / Visiting / Contract)",
-      "Nature of Appointment (Regular / Ad-hoc / Contract / Visiting)",
-      "Cadre (Teaching / Non-teaching)",
-      "Pay Scale / Pay Level",
-      "University Approval Status",
-      "University Approval Ref No",
+      "Employment Type (Permanent / Contractual / Visiting)",
+      "Cadre (Professor / Assistant Professor / Ad-hoc / Visiting)",
+      "Teaching Experience (Years)",
+      "Industry Experience (Years)",
+      "Research Experience (Years)",
+      "Employment Status (Active / Resigned / Retired)",
+      "University Approval Status (Approved / Pending / Not Approved)",
+      "University Approval Reference Number",
       "Joining Date",
       "Date of Last Promotion",
       "Leaving Date",
-      "Employment Status (Active / On Leave / Resigned / Retired)",
-      "Highest Qualification",
-      "UG Education Details",
-      "PG Education Details",
-      "PhD Education Details",
-      "Certifications (Diploma, etc.)",
       "PhD (Yes / No)",
       "PhD University",
       "PhD Award Year",
       "Recognised PhD Guide (Yes / No)",
-      "Number of Scholars Registered",
-      "Specialisation",
-      "Research Interests",
-      "Total Experience (Teaching / Industry / Research)",
-      "Email (restricted)",
-      "Phone (restricted)",
+      "Number of Research Scholars Registered",
+      "Additional Responsibilities (optional)",
       "ORCID ID",
       "Scopus ID",
-      "Google Scholar ID",
-      "Vidwan or Other Research Profile Link",
-      "Sanctioned Posts (per department, designation, year)",
-      "Previous Experience (Employer, Role, From, To)",
-      "PhD Guidance (Scholar, Status, Thesis Title)"
+      "Google Scholar ID"
     ],
     "table": "faculty_profiles",
     "columns": [
@@ -1179,7 +1168,7 @@
         "key": "employee_id",
         "type": "text",
         "options": [],
-        "restricted": true
+        "restricted": false
       },
       {
         "key": "name",
@@ -1203,19 +1192,19 @@
         "key": "date_of_birth",
         "type": "date",
         "options": [],
+        "restricted": false
+      },
+      {
+        "key": "email",
+        "type": "text",
+        "options": [],
         "restricted": true
       },
       {
-        "key": "category",
+        "key": "phone",
         "type": "text",
-        "options": [
-          "General",
-          "SC",
-          "ST",
-          "OBC",
-          "EWS"
-        ],
-        "restricted": false
+        "options": [],
+        "restricted": true
       },
       {
         "key": "designation",
@@ -1227,20 +1216,8 @@
         "key": "employment_type",
         "type": "text",
         "options": [
-          "Full-time",
-          "Part-time",
-          "Visiting",
-          "Contract"
-        ],
-        "restricted": false
-      },
-      {
-        "key": "nature_of_appointment",
-        "type": "text",
-        "options": [
-          "Regular",
-          "Ad-hoc",
-          "Contract",
+          "Permanent",
+          "Contractual",
           "Visiting"
         ],
         "restricted": false
@@ -1249,25 +1226,53 @@
         "key": "cadre",
         "type": "text",
         "options": [
-          "Teaching",
-          "Non-teaching"
+          "Professor",
+          "Assistant Professor",
+          "Ad-hoc",
+          "Visiting"
         ],
         "restricted": false
       },
       {
-        "key": "pay_scale_pay_level",
-        "type": "text",
+        "key": "teaching_experience",
+        "type": "numeric(16,2)",
         "options": [],
+        "restricted": false
+      },
+      {
+        "key": "industry_experience",
+        "type": "numeric(16,2)",
+        "options": [],
+        "restricted": false
+      },
+      {
+        "key": "research_experience",
+        "type": "numeric(16,2)",
+        "options": [],
+        "restricted": false
+      },
+      {
+        "key": "employment_status",
+        "type": "text",
+        "options": [
+          "Active",
+          "Resigned",
+          "Retired"
+        ],
         "restricted": false
       },
       {
         "key": "university_approval_status",
         "type": "text",
-        "options": [],
+        "options": [
+          "Approved",
+          "Pending",
+          "Not Approved"
+        ],
         "restricted": false
       },
       {
-        "key": "university_approval_ref_no",
+        "key": "university_approval_reference_number",
         "type": "text",
         "options": [],
         "restricted": false
@@ -1287,47 +1292,6 @@
       {
         "key": "leaving_date",
         "type": "date",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "employment_status",
-        "type": "text",
-        "options": [
-          "Active",
-          "On Leave",
-          "Resigned",
-          "Retired"
-        ],
-        "restricted": false
-      },
-      {
-        "key": "highest_qualification",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "ug_education_details",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "pg_education_details",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "phd_education_details",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "certifications",
-        "type": "text",
         "options": [],
         "restricted": false
       },
@@ -1356,40 +1320,16 @@
         "restricted": false
       },
       {
-        "key": "number_of_scholars_registered",
+        "key": "number_of_research_scholars_registered",
         "type": "integer",
         "options": [],
         "restricted": false
       },
       {
-        "key": "specialisation",
+        "key": "additional_responsibilities",
         "type": "text",
         "options": [],
         "restricted": false
-      },
-      {
-        "key": "research_interests",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "total_experience",
-        "type": "jsonb",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "email",
-        "type": "text",
-        "options": [],
-        "restricted": true
-      },
-      {
-        "key": "phone",
-        "type": "text",
-        "options": [],
-        "restricted": true
       },
       {
         "key": "orcid_id",
@@ -1408,30 +1348,6 @@
         "type": "text",
         "options": [],
         "restricted": false
-      },
-      {
-        "key": "vidwan_or_other_research_profile_link",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "sanctioned_posts",
-        "type": "jsonb",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "previous_experience",
-        "type": "jsonb",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "phd_guidance",
-        "type": "jsonb",
-        "options": [],
-        "restricted": false
       }
     ]
   },
@@ -1440,8 +1356,9 @@
     "name": "Programs Attended by Faculty",
     "fields": [
       "Faculty Name",
+      "Faculty Employee ID",
       "Program Title",
-      "Type (Workshop / Seminar / Orientation / STTP / FDP / Conference)",
+      "Type (Workshop / Seminar / STTP / FDP / Conference / Certificate Program)",
       "Role (Participant / Presenter / Session Chair / Resource Person)",
       "Organised By",
       "Location",
@@ -1454,15 +1371,18 @@
       "Program Website or Brochure Link",
       "Funded by the Organiser (Yes / No)",
       "Financial Support Given (Yes / No)",
-      "Sponsoring Body for the Support (Institution / AICTE / University / Other)",
-      "Support Type (Registration fee / Travel / Accommodation / Membership fee)",
-      "Amount Supported",
       "Key Learning or Outcome"
     ],
     "table": "faculty_programs",
     "columns": [
       {
         "key": "faculty_name",
+        "type": "text",
+        "options": [],
+        "restricted": false
+      },
+      {
+        "key": "faculty_employee_id",
         "type": "text",
         "options": [],
         "restricted": false
@@ -1479,10 +1399,10 @@
         "options": [
           "Workshop",
           "Seminar",
-          "Orientation",
           "STTP",
           "FDP",
-          "Conference"
+          "Conference",
+          "Certificate Program"
         ],
         "restricted": false
       },
@@ -1568,29 +1488,6 @@
       {
         "key": "financial_support_given",
         "type": "boolean",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "sponsoring_body_for_the_support",
-        "type": "text",
-        "options": [
-          "Institution",
-          "AICTE",
-          "University",
-          "Other"
-        ],
-        "restricted": false
-      },
-      {
-        "key": "support_type",
-        "type": "text",
-        "options": [],
-        "restricted": false
-      },
-      {
-        "key": "amount_supported",
-        "type": "numeric(16,2)",
         "options": [],
         "restricted": false
       },
