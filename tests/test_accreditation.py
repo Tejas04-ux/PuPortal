@@ -9,7 +9,7 @@ from api.index import app
 from backend.access import MEMBER, REVIEWER, grants_for
 from backend.auth import digest_token, hash_password, verify_password
 from backend.db import TYPES
-from backend.fields import public_details, safe_proof, validate_details
+from backend.fields import count_resource_persons, public_details, safe_proof, validate_details
 from backend.reports import csv_cell
 
 
@@ -75,10 +75,36 @@ class ValidationTests(unittest.TestCase):
         self.assert_rejected(422,validate_details,4,{},creating=True)
         self.assert_rejected(422,validate_details,14,{'grant_year':2026})
         self.assert_rejected(422,validate_details,21,{'description':'word '*101})
-        self.assert_rejected(422,validate_details,17,{'average_rating':'100'})
-        self.assertEqual(str(validate_details(17,{'average_rating':'4.25'})['average_rating']),'4.25')
+        self.assert_rejected(422,validate_details,17,{'average_rating':'4.25'})
+        self.assert_rejected(422,validate_details,17,{'linked_club':'GDSC'})
+        self.assert_rejected(422,validate_details,17,{'scheme_or_programme_name':'NSS'})
+        self.assert_rejected(422,validate_details,17,{'number_of_resource_persons':3})
+        self.assert_rejected(422,validate_details,17,{'themes':['Research Methodology']})
+        self.assertEqual(validate_details(17,{'themes':['IPR','Cultural']}),{'themes':['IPR','Cultural']})
         self.assertEqual(validate_details(17,{'feedback_collected':False}),{'feedback_collected':False})
         self.assertEqual(validate_details(19,{'available':'NA'}),{'available':'NA'})
+
+    def test_clubs_and_resource_persons_derivation(self):
+        self.assert_rejected(422,validate_details,7,{'club_type':'NSS'})
+        self.assert_rejected(422,validate_details,7,{'themes':['Research Methodology']})
+        self.assert_rejected(422,validate_details,7,{'themes':['IPR']})
+        valid_club = validate_details(7,{
+            'club_name':'Tech Club',
+            'club_type':'Technical',
+            'student_leader':'Asha Rao',
+            'social_relevance_activity_and_coordination':'Village Digital Drive with NSS',
+            'themes':['Technical','Social'],
+            'outreach_extension_activities':[{'title':'School Camp','type':'Outreach'}],
+            'sponsored_events':[{'company_name':'Acme','amount':25000}],
+        })
+        self.assertEqual(valid_club['club_type'],'Technical')
+        self.assertEqual(valid_club['themes'],['Technical','Social'])
+        total = count_resource_persons(
+            {'speakers_performers':[{'name':'Dr. A'},{'name':'Ms. B'}],'coordinator_convener':'Dr. C'},
+            club_organisers=['Dr. C','Student D'],
+            interaction_speakers=['Dr. A','Prof. E'],
+        )
+        self.assertEqual(total,5)
 
     def test_restricted_values_are_denied_or_redacted(self):
         secret = {'company_contact_person':'Private information'}

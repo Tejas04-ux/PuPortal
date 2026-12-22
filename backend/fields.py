@@ -126,10 +126,56 @@ class EvidenceBody(StrictBody):
     content_base64: str = Field(min_length=4, max_length=4*1024*1024)
 
 
-READ_ONLY = {14: {'grant_year'}}
+READ_ONLY = {14: {'grant_year'}, 17: {'number_of_resource_persons'}}
 REQUIRED = {4: {'duration'}}
+THEME_OPTIONS = {
+    7: {'Technical', 'Cultural', 'Sports', 'Social'},
+    17: {'IPR', 'Entrepreneurship', 'Skill Development', 'Cultural', 'Sports', 'Social', 'Other'},
+}
 COMMON = ('academic_year_id', 'school_id', 'department_id', 'programme_id', 'proof', 'remarks')
 FILE_TYPES = ('application/pdf', 'image/png', 'image/jpeg', 'text/plain')
+
+
+def _split_names(value):
+    if not value or not isinstance(value, str):
+        return []
+    return [part.strip() for part in value.replace(';', ',').replace('\n', ',').split(',') if part.strip()]
+
+
+def extract_speaker_names(speakers_performers):
+    names = []
+    if isinstance(speakers_performers, list):
+        for idx, item in enumerate(speakers_performers):
+            if isinstance(item, dict):
+                name = item.get('name') or item.get('Name')
+                if isinstance(name, str) and name.strip():
+                    names.append(name.strip())
+                elif item:
+                    names.append(f'__speaker_{idx}')
+            elif isinstance(item, str) and item.strip():
+                names.append(item.strip())
+    elif isinstance(speakers_performers, dict):
+        name = speakers_performers.get('name') or speakers_performers.get('Name')
+        if isinstance(name, str) and name.strip():
+            names.append(name.strip())
+        elif speakers_performers:
+            names.append('__speaker_0')
+    return names
+
+
+def count_resource_persons(details, club_organisers=None, interaction_speakers=None):
+    seen = set()
+    for raw in extract_speaker_names(details.get('speakers_performers')):
+        seen.add(raw.casefold())
+    for raw in _split_names(details.get('coordinator_convener')):
+        seen.add(raw.casefold())
+    for raw in (club_organisers or []):
+        for name in _split_names(raw):
+            seen.add(name.casefold())
+    for raw in (interaction_speakers or []):
+        for name in _split_names(raw):
+            seen.add(name.casefold())
+    return len(seen)
 
 
 def identifier(name):
@@ -205,6 +251,10 @@ def validate_details(type_id, details, restricted=False, creating=False):
             result[key] = field_value(columns[key], value)
             if type_id == 21 and key == 'description' and result[key] and len(result[key].split()) > 100:
                 raise ValueError('Use no more than 100 words.')
+            if key == 'themes' and type_id in THEME_OPTIONS and result[key] is not None:
+                allowed = THEME_OPTIONS[type_id]
+                if not isinstance(result[key], list) or any(not isinstance(item, str) or item not in allowed for item in result[key]):
+                    raise ValueError(f'Choose themes only from: {", ".join(sorted(allowed))}.')
         except (ValueError, TypeError, RecursionError) as error:
             raise HTTPException(422, f'{key.replace("_", " ").capitalize()}: {error}') from error
     for key in REQUIRED.get(type_id, set()):

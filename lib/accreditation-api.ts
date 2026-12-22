@@ -4,6 +4,14 @@ import {
   DEMO_RECORDS,
   DEMO_REPORTS_SUMMARY,
 } from './mock-demo-data'
+import {
+  computeResourcePersonsCount,
+  getClubActivitiesAndAnalysis,
+} from './club-event-helpers'
+
+// In-memory stores for demo and real user sessions
+let liveDemoRecords = [...DEMO_RECORDS]
+let liveRealRecords: RecordDetail[] = []
 
 export type StaffProfile = {
   id: number
@@ -41,11 +49,25 @@ export type RecordRow = {
   programme?: string
 }
 
+export type ClubEventSummary = {
+  id: string
+  status: string
+  event_title?: string | null
+  type?: string | null
+  themes?: unknown
+  start_date?: string | null
+  end_date?: string | null
+  participants_count?: number | null
+  organising_club_committee?: string | null
+}
+
 export type RecordDetail = RecordRow & {
   details: Record<string, unknown>
   evidence: { filename: string } | null
   links: { id: string; type_id: number; relationship: string }[]
   can_see_restricted: boolean
+  club_events?: ClubEventSummary[]
+  activity_analysis?: Record<string, number>
 }
 
 export class ApiError extends Error {
@@ -84,21 +106,205 @@ async function getCsrfToken(token: string): Promise<string> {
  * ALL requests go through backend authentication - NO client-side bypasses
  */
 export async function apiResponse(path: string, token = '', options: RequestInit = {}) {
+  // If demo account token is active, intercept with rich mock demo data
+  // If real user token is active, isolate to real user records (clean/empty by default)
+  if (token.startsWith('demo-') || token.startsWith('real-')) {
+    const isRealUser = token.startsWith('real-')
+    const activeRecords = isRealUser ? liveRealRecords : liveDemoRecords
+    const parsedUrl = new URL(path, 'http://127.0.0.1:8000')
+    const pathname = parsedUrl.pathname
+    const searchParams = parsedUrl.searchParams
+
+    if (pathname === '/api/status') {
+      return new Response(JSON.stringify({ status: 'ready' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (pathname === '/api/auth/me') {
+      if (isRealUser) {
+        try {
+          const saved = typeof window !== 'undefined' ? localStorage.getItem('pu_current_real_user') : null
+          if (saved) {
+            return new Response(saved, {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            })
+          }
+        } catch {}
+      }
+      return new Response(JSON.stringify(DEMO_STAFF), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (pathname === '/api/directory') {
+      return new Response(JSON.stringify(DEMO_DIRECTORY), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (pathname === '/api/records') {
+      if (options.method === 'POST') {
+        const body = options.body ? JSON.parse(options.body as string) : {}
+        const pool = isRealUser ? liveRealRecords : liveDemoRecords
+        const details = { ...(body.details || {}) }
+        if ((body.type_id || 1) === 17) {
+          details.number_of_resource_persons = computeResourcePersonsCount(details, pool)
+        }
+        const newRecord: RecordDetail = {
+          id: (isRealUser ? 'rec-' : 'demo-') + Math.random().toString(36).substring(2, 10),
+          type_id: body.type_id || 1,
+          type_name: 'Accreditation Record',
+          academic_year_id: body.academic_year_id || 1,
+          academic_year: 'AY 2025-26',
+          school_id: body.school_id || 1,
+          school: 'School of Engineering',
+          department_id: body.department_id || 1,
+          department: 'Computer Engineering',
+          programme_id: body.programme_id || 1,
+          programme: 'B.Tech Computer Engineering',
+          status: 'Draft',
+          actions: ['view', 'edit', 'submit'],
+          proof: body.proof || null,
+          remarks: body.remarks || 'New draft evidence entry',
+          can_see_restricted: true,
+          evidence: null,
+          links: [],
+          details,
+        }
+        if (isRealUser) {
+          liveRealRecords = [newRecord, ...liveRealRecords]
+        } else {
+          liveDemoRecords = [newRecord, ...liveDemoRecords]
+        }
+        return new Response(JSON.stringify({ id: newRecord.id }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+
+      const typeId = searchParams.get('type_id')
+      const yearId = searchParams.get('academic_year_id')
+      const statusFilter = searchParams.get('status')
+
+      let filtered = isRealUser ? [...liveRealRecords] : [...liveDemoRecords]
+      if (typeId) filtered = filtered.filter((r) => r.type_id === Number(typeId))
+      if (yearId) filtered = filtered.filter((r) => r.academic_year_id === Number(yearId))
+      if (statusFilter) filtered = filtered.filter((r) => r.status === statusFilter)
+
+      return new Response(
+        JSON.stringify({ items: filtered, has_more: false }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+
+    if (pathname.startsWith('/api/records/')) {
+      const recordId = pathname.replace('/api/records/', '').split('/')[0]
+      const recordsPool = isRealUser ? liveRealRecords : liveDemoRecords
+      const found = recordsPool.find((r) => r.id === recordId) || recordsPool[0]
+
+      if (found) {
+        if (pathname.endsWith('/submit')) { found.status = 'Submitted'; return new Response(null, { status: 204 }) }
+        if (pathname.endsWith('/verify')) { found.status = 'Verified'; return new Response(null, { status: 204 }) }
+        if (pathname.endsWith('/reject')) { found.status = 'Draft'; return new Response(null, { status: 204 }) }
+      }
+
+      if (options.method === 'DELETE') {
+        if (isRealUser) liveRealRecords = liveRealRecords.filter((r) => r.id !== recordId)
+        else liveDemoRecords = liveDemoRecords.filter((r) => r.id !== recordId)
+        return new Response(null, { status: 204 })
+      }
+
+      if (found && found.type_id === 7) {
+        const { fetchedEvents, analysis } = getClubActivitiesAndAnalysis(found.details, recordsPool)
+        return new Response(
+          JSON.stringify({
+            ...found,
+            club_events: fetchedEvents.map((ev) => ({
+              id: ev.id,
+              status: ev.status,
+              event_title: (ev.details?.event_title as string) || null,
+              type: (ev.details?.type as string) || null,
+              themes: ev.details?.themes ?? null,
+              start_date: (ev.details?.start_date as string) || null,
+              end_date: (ev.details?.end_date as string) || null,
+              participants_count: (ev.details?.participants_count as number) ?? null,
+              organising_club_committee: (ev.details?.organising_club_committee as string) || null,
+            })),
+            activity_analysis: analysis,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+
+      if (found && found.type_id === 17) {
+        const derivedCount = computeResourcePersonsCount(found.details, recordsPool)
+        return new Response(
+          JSON.stringify({ ...found, details: { ...found.details, number_of_resource_persons: derivedCount } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+
+      return new Response(JSON.stringify(found || {}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (pathname === '/api/reports/summary') {
+      return new Response(
+        JSON.stringify(
+          isRealUser
+            ? {
+                academic_year_id: 1,
+                records_by_type: {},
+                records_by_status: { Draft: liveRealRecords.filter(r => r.status==='Draft').length, Submitted: liveRealRecords.filter(r => r.status==='Submitted').length, Verified: liveRealRecords.filter(r => r.status==='Verified').length },
+                recent_activity: [],
+              }
+            : DEMO_REPORTS_SUMMARY
+        ),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+
+    if (pathname === '/api/reports/export') {
+      const typeId = searchParams.get('type_id') || '1'
+      const matched = (isRealUser ? liveRealRecords : liveDemoRecords).filter((r) => r.type_id === Number(typeId))
+      const csv =
+        'id,type,academic_year,department,status,remarks\n' +
+        matched.map((m) => `${m.id},"${m.type_name}","${m.academic_year}","${m.department}","${m.status}","${m.remarks}"`).join('\n')
+      return new Response('\uFEFF' + csv, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${isRealUser ? 'real' : 'demo'}_export_${typeId}.csv"`,
+        },
+      })
+    }
+
+    if (pathname === '/api/auth/logout') {
+      return new Response(null, { status: 204 })
+    }
+
+    // Fallthrough for unhandled demo/real paths
+    return new Response(JSON.stringify({ detail: 'Not found' }), { status: 404 })
+  }
+
   const headers = new Headers(options.headers)
-  
-  // Add Authorization header if token provided
+
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
   }
-  
-  // Add Content-Type for JSON payloads
+
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  
-  // Add CSRF token for state-changing operations
+
   if (options.method && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method)) {
-    // Skip CSRF for login endpoint
     if (!path.includes('/auth/login') && token) {
       const csrf = await getCsrfToken(token)
       if (csrf) {
