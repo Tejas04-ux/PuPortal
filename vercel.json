@@ -4,7 +4,7 @@
   "buildCommand": "pnpm run build",
   "functions": {
     "api/**/*.py": {
-      "runtime": "python3.12"
+      "runtime": "@vercel/python@4.3.0"
     }
   }
 }
