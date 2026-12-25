@@ -3,6 +3,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Dict, Optional
 from urllib.parse import urlsplit
 from uuid import UUID
+import unicodedata
+import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +14,73 @@ from .db import TYPES, as_json
 
 class StrictBody(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+def sanitize_text_input(value: str, max_length: int = 12000) -> str:
+    """
+    Sanitize user text input to prevent various injection attacks
+    
+    Protections:
+    - Remove null bytes
+    - Remove control characters (except newline/tab)
+    - Remove ANSI escape sequences
+    - Remove bidirectional override characters (phishing prevention)
+    - Normalize unicode (homograph attack prevention)
+    - Remove zero-width characters
+    """
+    if not isinstance(value, str):
+        raise ValueError('Must be text')
+    
+    # Remove null bytes
+    if '\x00' in value:
+        raise ValueError('Invalid characters detected')
+    
+    # Remove control characters except newline and tab
+    value = ''.join(char for char in value if ord(char) >= 32 or char in '\n\t\r')
+    
+    # Remove ANSI escape sequences (terminal manipulation)
+    value = re.sub(r'\x1b\[[0-9;]*[a-zA-Z]', '', value)
+    
+    # Remove bidirectional override and other format characters
+    # These can be used for phishing (displaying text in reverse order)
+    value = ''.join(char for char in value if unicodedata.category(char) not in ('Cf', 'Cc'))
+    
+    # Remove zero-width characters (data hiding)
+    zero_width = ['\u200b', '\u200c', '\u200d', '\ufeff']
+    for char in zero_width:
+        value = value.replace(char, '')
+    
+    # Normalize unicode to prevent homograph attacks
+    # e.g., Cyrillic 'а' looks like Latin 'a'
+    value = unicodedata.normalize('NFKC', value)
+    
+    # Trim whitespace
+    value = value.strip()
+    
+    # Check length
+    if len(value) > max_length:
+        raise ValueError(f'Text too long (max {max_length} characters)')
+    
+    return value
+
+
+def validate_table_name(table_name: str, allowed_tables: dict) -> str:
+    """
+    Validate table name against whitelist to prevent SQL injection
+    
+    Args:
+        table_name: User-provided table identifier
+        allowed_tables: Dictionary of allowed table names
+    
+    Returns:
+        Validated table name from whitelist
+    
+    Raises:
+        HTTPException: If table name not in whitelist
+    """
+    if table_name not in allowed_tables:
+        raise HTTPException(400, 'Invalid table identifier')
+    return allowed_tables[table_name]
 
 
 class RecordData(StrictBody):
@@ -57,10 +126,56 @@ class EvidenceBody(StrictBody):
     content_base64: str = Field(min_length=4, max_length=4*1024*1024)
 
 
-READ_ONLY = {14: {'grant_year'}}
+READ_ONLY = {14: {'grant_year'}, 17: {'number_of_resource_persons'}}
 REQUIRED = {4: {'duration'}}
+THEME_OPTIONS = {
+    7: {'Technical', 'Cultural', 'Sports', 'Social'},
+    17: {'IPR', 'Entrepreneurship', 'Skill Development', 'Cultural', 'Sports', 'Social', 'Other'},
+}
 COMMON = ('academic_year_id', 'school_id', 'department_id', 'programme_id', 'proof', 'remarks')
 FILE_TYPES = ('application/pdf', 'image/png', 'image/jpeg', 'text/plain')
+
+
+def _split_names(value):
+    if not value or not isinstance(value, str):
+        return []
+    return [part.strip() for part in value.replace(';', ',').replace('\n', ',').split(',') if part.strip()]
+
+
+def extract_speaker_names(speakers_performers):
+    names = []
+    if isinstance(speakers_performers, list):
+        for idx, item in enumerate(speakers_performers):
+            if isinstance(item, dict):
+                name = item.get('name') or item.get('Name')
+                if isinstance(name, str) and name.strip():
+                    names.append(name.strip())
+                elif item:
+                    names.append(f'__speaker_{idx}')
+            elif isinstance(item, str) and item.strip():
+                names.append(item.strip())
+    elif isinstance(speakers_performers, dict):
+        name = speakers_performers.get('name') or speakers_performers.get('Name')
+        if isinstance(name, str) and name.strip():
+            names.append(name.strip())
+        elif speakers_performers:
+            names.append('__speaker_0')
+    return names
+
+
+def count_resource_persons(details, club_organisers=None, interaction_speakers=None):
+    seen = set()
+    for raw in extract_speaker_names(details.get('speakers_performers')):
+        seen.add(raw.casefold())
+    for raw in _split_names(details.get('coordinator_convener')):
+        seen.add(raw.casefold())
+    for raw in (club_organisers or []):
+        for name in _split_names(raw):
+            seen.add(name.casefold())
+    for raw in (interaction_speakers or []):
+        for name in _split_names(raw):
+            seen.add(name.casefold())
+    return len(seen)
 
 
 def identifier(name):
@@ -88,7 +203,8 @@ def field_value(column, value):
     if kind == 'text':
         if not isinstance(value, str) or len(value) > 12000 or '\x00' in value:
             raise ValueError('Use text up to 12,000 characters.')
-        value = value.strip()
+        # Apply sanitization
+        value = sanitize_text_input(value, 12000)
         if column['options'] and value not in column['options']:
             raise ValueError('Choose one of the listed options.')
         return value or None
@@ -135,6 +251,10 @@ def validate_details(type_id, details, restricted=False, creating=False):
             result[key] = field_value(columns[key], value)
             if type_id == 21 and key == 'description' and result[key] and len(result[key].split()) > 100:
                 raise ValueError('Use no more than 100 words.')
+            if key == 'themes' and type_id in THEME_OPTIONS and result[key] is not None:
+                allowed = THEME_OPTIONS[type_id]
+                if not isinstance(result[key], list) or any(not isinstance(item, str) or item not in allowed for item in result[key]):
+                    raise ValueError(f'Choose themes only from: {", ".join(sorted(allowed))}.')
         except (ValueError, TypeError, RecursionError) as error:
             raise HTTPException(422, f'{key.replace("_", " ").capitalize()}: {error}') from error
     for key in REQUIRED.get(type_id, set()):

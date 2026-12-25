@@ -1,0 +1,71 @@
+# Pillai University Portal - Security Policy
+# This file is for responsible security disclosure
+
+Contact: mailto:security@pillai.edu
+Contact: mailto:iqac@pillai.edu
+Preferred-Languages: en, hi
+
+# Policy and Guidelines
+Policy: https://www.pillaiuniversity.edu.in/security-policy
+
+# Canonical URL for this file
+Canonical: https://portal.pillaiuniversity.edu.in/.well-known/security.txt
+
+# Acknowledgments page
+Acknowledgments: https://www.pillaiuniversity.edu.in/security-acknowledgments
+
+# Encryption key for secure communication
+Encryption: https://keys.openpgp.org/search?q=security@pillai.edu
+
+# Expires on December 31, 2027 (must be renewed annually)
+Expires: 2027-12-31T23:59:59.000Z
+
+# Hiring information
+Hiring: https://www.pillaiuniversity.edu.in/careers
+
+# Our security researchers hall of fame
+Acknowledgments: We appreciate responsible disclosure and will acknowledge security researchers who help improve our security posture.
+
+# Additional Information
+# -----------------------------------------------------------------------------
+# Scope: This security.txt covers the Pillai University Accreditation Portal
+# 
+# In-Scope Assets:
+# - https://portal.pillaiuniversity.edu.in/*
+# - API endpoints: /api/*
+# - Authentication system
+# - Database security
+# 
+# Out-of-Scope:
+# - Denial of service attacks
+# - Social engineering attacks against staff
+# - Physical security
+# - Third-party services (Supabase, Vercel, etc.)
+#
+# Response Time:
+# - Critical vulnerabilities: 24 hours
+# - High severity: 72 hours  
+# - Medium severity: 7 days
+# - Low severity: 14 days
+#
+# Disclosure Policy:
+# - 90-day responsible disclosure period
+# - Coordinate disclosure timing with security team
+# - Do not publicly disclose before patch is deployed
+#
+# Testing Guidelines:
+# - Use test accounts only (do not attack real user accounts)
+# - Do not perform actions that could harm data integrity
+# - Do not use automated scanners without prior approval
+# - Limit testing to non-peak hours if possible
+#
+# Bug Bounty:
+# Currently not offering a bug bounty program, but we greatly appreciate
+# responsible disclosure and will acknowledge contributors publicly.
+#
+# Hall of Fame:
+# Security researchers who have helped secure this portal:
+# - (Your name could be here!)
+#
+# -----------------------------------------------------------------------------
+# Thank you for helping keep Pillai University's systems secure!

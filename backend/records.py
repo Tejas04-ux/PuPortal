@@ -9,10 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from .access import COORDINATOR, GRANTS, MEMBER, PRINCIPAL, grants_for, sql_scope
 from .auth import ACTIVE, require_staff
 from .db import TYPES, audit, audit_context, connection
-from .fields import COMMON, FILE_TYPES, EvidenceBody, LinkRecord, NewRecord, Reason, RecordEdit, ReviewerAssignment, identifier, public_details, safe_proof, validate_details
+from .fields import COMMON, FILE_TYPES, EvidenceBody, LinkRecord, NewRecord, Reason, RecordEdit, ReviewerAssignment, count_resource_persons, identifier, public_details, safe_proof, validate_details
 
 router = APIRouter(prefix='/api/records', tags=['Accreditation records'])
 STATES = Literal['Draft', 'Submitted', 'Verified']
+
+# Limiter will be accessed from app.state.limiter instead of importing
 
 
 async def get_record(conn, staff, record_id, lock=False):
@@ -56,6 +58,60 @@ def header(staff, row):
 async def record_details(conn, type_id, record_id):
     table = identifier(TYPES[type_id]['table'])
     return await conn.fetchrow(f'SELECT * FROM {table} WHERE record_id=$1', record_id) or {}
+
+
+async def derive_event_resource_persons(conn, record_id, details):
+    club_name = (details.get('organising_club_committee') or '').strip() if isinstance(details.get('organising_club_committee'), str) else ''
+    club_organisers = []
+    if club_name:
+        club_rows = await conn.fetch(
+            'SELECT faculty_coordinator, student_leader FROM clubs WHERE lower(trim(club_name)) = lower(trim($1))',
+            club_name,
+        )
+        for row in club_rows:
+            if row['faculty_coordinator']:
+                club_organisers.append(row['faculty_coordinator'])
+            if row['student_leader']:
+                club_organisers.append(row['student_leader'])
+    event_title = (details.get('event_title') or '').strip() if isinstance(details.get('event_title'), str) else ''
+    interaction_rows = await conn.fetch(
+        '''SELECT DISTINCT fi.faculty_name FROM faculty_interactions fi
+           WHERE fi.interaction_type = 'Resource Person' AND fi.faculty_name IS NOT NULL
+             AND (
+               EXISTS (SELECT 1 FROM record_links l WHERE (l.source_id=$1 AND l.target_id=fi.record_id) OR (l.target_id=$1 AND l.source_id=fi.record_id))
+               OR ($2 <> '' AND lower(trim(fi.title)) = lower(trim($2)))
+             )''',
+        record_id,
+        event_title,
+    )
+    interaction_speakers = [row['faculty_name'] for row in interaction_rows if row['faculty_name']]
+    return count_resource_persons(details, club_organisers, interaction_speakers)
+
+
+async def club_activity_summary(conn, staff, club_details):
+    club_name = (club_details.get('club_name') or '').strip() if isinstance(club_details.get('club_name'), str) else ''
+    fetched_events = []
+    if club_name:
+        rows = await conn.fetch(
+            f'''SELECT r.id, r.status, e.event_title, e.type, e.themes, e.start_date, e.end_date, e.participants_count, e.organising_club_committee
+                FROM events e JOIN records r ON r.id=e.record_id
+                WHERE lower(trim(e.organising_club_committee)) = lower(trim($3)) AND {sql_scope(1,2)}
+                ORDER BY e.start_date DESC NULLS LAST, r.id DESC LIMIT 100''',
+            [dict(g) for g in staff.grants],
+            staff.id,
+            club_name,
+        )
+        fetched_events = [dict(row) for row in rows]
+    analysis = {}
+    for ev in fetched_events:
+        kind = (ev.get('type') or 'Other').strip() or 'Other'
+        analysis[kind] = analysis.get(kind, 0) + 1
+    outreach = club_details.get('outreach_extension_activities')
+    if isinstance(outreach, list):
+        for item in outreach:
+            kind = (item.get('type') or item.get('Type') or 'Outreach').strip() if isinstance(item, dict) else 'Outreach'
+            analysis[kind or 'Outreach'] = analysis.get(kind or 'Outreach', 0) + 1
+    return fetched_events, analysis
 
 
 async def write_details(conn, type_id, record_id, changes, create):
@@ -107,6 +163,8 @@ async def create_record(data: NewRecord, request: Request, staff=Depends(require
         result = await conn.fetchrow('''INSERT INTO records(type_id, academic_year_id, school_id, department_id, programme_id,
             proof, remarks, added_by, edited_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING *''',
             row['type_id'], *(row[key] for key in COMMON), staff.id)
+        if data.type_id == 17:
+            changes['number_of_resource_persons'] = await derive_event_resource_persons(conn, result['id'], changes)
         await write_details(conn, data.type_id, result['id'], changes, True)
         if changes:
             await audit(conn, request, 'Created', staff, grant['role_id'], result, field='details', new=changes)
@@ -124,9 +182,13 @@ async def read_record(record_id: UUID, request: Request, staff=Depends(require_s
             WHERE l.source_id=$3 AND {sql_scope(1,2)} ORDER BY r.type_id,r.id,l.relationship LIMIT 100''',
             [dict(g) for g in staff.grants], staff.id, record_id)
         await audit(conn, request, 'Viewed', staff, role['role_id'], row)
+        extra = {}
+        if row['type_id'] == 7:
+            club_events, activity_analysis = await club_activity_summary(conn, staff, details)
+            extra = {'club_events': club_events, 'activity_analysis': activity_analysis}
     return {**header(staff, row), 'details': public_details(row['type_id'], details, may_see_restricted(staff,row)),
             'evidence': dict(evidence) if evidence else None, 'links': [dict(link) for link in links],
-            'can_see_restricted': may_see_restricted(staff,row)}
+            'can_see_restricted': may_see_restricted(staff,row), **extra}
 
 
 @router.patch('/{record_id}')
@@ -148,7 +210,12 @@ async def edit_record(record_id: UUID, data: RecordEdit, request: Request, staff
         if not (common or changes):
             return header(staff, row)
         await validate_master(conn, updated)
-        old = await record_details(conn, row['type_id'], record_id) if changes else {}
+        old = await record_details(conn, row['type_id'], record_id) if (changes or row['type_id'] == 17) else {}
+        if row['type_id'] == 17:
+            merged = dict(old) | changes
+            derived_count = await derive_event_resource_persons(conn, record_id, merged)
+            if old.get('number_of_resource_persons') != derived_count:
+                changes['number_of_resource_persons'] = derived_count
         await audit_context(conn, request, staff, role['role_id'])
         result = await conn.fetchrow('''UPDATE records SET academic_year_id=$2, school_id=$3, department_id=$4,
             programme_id=$5, proof=$6, remarks=$7, edited_by=$8 WHERE id=$1 RETURNING *''',
@@ -230,13 +297,18 @@ async def link_record(record_id: UUID, data: LinkRecord, request: Request, staff
         role = grant_for(staff, source, 'edit')
         if source['status'] != 'Draft':
             raise HTTPException(409, 'Links can only be added to drafts.')
-        await get_record(conn, staff, data.target_id)
+        target = await get_record(conn, staff, data.target_id)
         linked = await conn.fetchval('''INSERT INTO record_links(source_id,target_id,relationship) VALUES ($1,$2,$3)
             ON CONFLICT DO NOTHING RETURNING target_id''', record_id, data.target_id, data.relationship)
         if linked:
             await audit_context(conn, request, staff, role['role_id'])
             await conn.execute('UPDATE records SET edited_by=$2 WHERE id=$1', record_id, staff.id)
             await audit(conn, request, 'Edited', staff, role['role_id'], source, field='record_link', new={'target': linked, 'label': data.relationship})
+            for candidate in (source, target):
+                if candidate['type_id'] == 17:
+                    ev_details = await record_details(conn, 17, candidate['id'])
+                    derived_count = await derive_event_resource_persons(conn, candidate['id'], dict(ev_details))
+                    await conn.execute('UPDATE events SET number_of_resource_persons=$2 WHERE record_id=$1', candidate['id'], derived_count)
     return Response(status_code=204)
 
 

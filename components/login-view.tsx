@@ -70,31 +70,8 @@ export function LoginView({
   const [regRole, setRegRole] = useState('Faculty')
   const [regPassword, setRegPassword] = useState('')
 
-  // Pre-seed default pending registration for demo if not already stored
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('pu_registered_users')
-      if (!stored) {
-        const initialUsers: RegisteredStaffUser[] = [
-          {
-            id: 'usr_reg_001',
-            empId: 'EMP002',
-            name: 'Pranay Nair',
-            email: 'pranaynair05@gmail.com',
-            staffType: 'Teaching',
-            designation: 'Assistant Professor',
-            school: 'School of Engineering',
-            department: 'Computer Engineering',
-            requestedRole: 'Faculty',
-            password: 'Pillai@123',
-            status: 'Pending Approval',
-            createdOn: new Date().toISOString().slice(0, 10),
-          },
-        ]
-        localStorage.setItem('pu_registered_users', JSON.stringify(initialUsers))
-      }
-    } catch {}
-  }, [])
+  // Registration removed - all accounts must be created by Super Admin via /api/admin/staff endpoint
+  // This ensures proper backend validation and security controls
 
   // Handle Account Registration
   async function handleRegister(e: FormEvent<HTMLFormElement>) {
@@ -186,58 +163,7 @@ export function LoginView({
     const cleanEmail = email.trim().toLowerCase()
 
     try {
-      // 1. Check local registered accounts first
-      let registeredUsers: RegisteredStaffUser[] = []
-      try {
-        const stored = localStorage.getItem('pu_registered_users')
-        if (stored) registeredUsers = JSON.parse(stored)
-      } catch {}
-
-      const foundLocalUser = registeredUsers.find((u) => u.email === cleanEmail)
-
-      if (foundLocalUser) {
-        // If user is pending Super Admin acceptance
-        if (foundLocalUser.status === 'Pending Approval') {
-          setError(
-            `Account Pending Verification: Your registration has been received but is waiting for Super Admin approval in /cms Studio. Please wait for acceptance.`
-          )
-          setBusy(false)
-          return
-        }
-
-        if (foundLocalUser.status === 'Rejected') {
-          setError(
-            `Registration Rejected: Your account application was declined by the Super Admin. Please contact the IQAC/Director office.`
-          )
-          setBusy(false)
-          return
-        }
-
-        // Active account: verify password
-        if (foundLocalUser.password && foundLocalUser.password !== password) {
-          setError('Incorrect password. Please verify your password and try again.')
-          setBusy(false)
-          return
-        }
-
-        // Successfully authenticated real user
-        const realProfile: StaffProfile = {
-          id: parseInt(foundLocalUser.id.replace(/\D/g, '').substring(0, 5)) || 2,
-          name: foundLocalUser.name,
-          email: foundLocalUser.email,
-          school_id: 1,
-          department_id: 1,
-          roles: [foundLocalUser.requestedRole],
-          password_reset_required: false,
-          add_types: Array.from({ length: 25 }, (_, i) => i + 1),
-        }
-
-        localStorage.setItem('pu_current_real_user', JSON.stringify(realProfile))
-        onSuccess('real-user-session-' + foundLocalUser.id, realProfile)
-        return
-      }
-
-      // 2. Otherwise try real FastAPI backend endpoint
+      // PRIORITY 1: Try backend authentication FIRST (real accounts)
       try {
         const session = await api<{ access_token: string }>(
           '/api/auth/login',
@@ -248,33 +174,39 @@ export function LoginView({
           }
         )
 
-        let profileData: StaffProfile | undefined
+        // Fetch user profile from backend
+        let profileData: StaffProfile
         try {
           profileData = await api<StaffProfile>('/api/auth/me', session.access_token)
         } catch {
+          // Fallback profile if /me fails
           profileData = {
             id: 1,
-            name: email.split('@')[0].replace('.', ' '),
+            name: cleanEmail.split('@')[0].replace('.', ' '),
             email: cleanEmail,
             school_id: 1,
             department_id: 1,
-            roles: ['IQAC Coordinator', 'Super Admin'],
+            roles: ['Staff'],
             password_reset_required: false,
             add_types: Array.from({ length: 25 }, (_, i) => i + 1),
           }
         }
 
+        // Clear any stale localStorage data
+        localStorage.removeItem('pu_current_real_user')
+        
         onSuccess(session.access_token, profileData)
         return
       } catch (backendErr) {
-        // Fallback for demo users
-        if (cleanEmail.includes('arvind') || cleanEmail.includes('pillai.edu')) {
+        // Backend auth failed - check if it's a demo account
+        if (cleanEmail.includes('arvind') || cleanEmail.includes('demo')) {
           handleDemoLogin()
           return
         }
-        throw new Error(
-          'No verified account found with this email. Please click "Create Staff Account" below to register and send for Super Admin acceptance.'
-        )
+        
+        // Re-throw backend error - no localStorage fallback
+        // Backend database is the single source of truth for authentication
+        throw backendErr
       }
     } catch (err) {
       setError(errorMessage(err))

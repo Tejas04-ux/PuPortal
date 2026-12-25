@@ -408,7 +408,15 @@ export function computeUserCapabilities(
   }
 }
 
-export function CmsPanel() {
+export function CmsPanel({
+  sessionToken,
+  userProfile,
+  onLogout,
+}: {
+  sessionToken?: string
+  userProfile?: any
+  onLogout?: () => void
+}) {
   const [activeTable, setActiveTable] = useState<TableId>('users')
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedRow, setSelectedRow] = useState<any>(null)
@@ -1004,6 +1012,23 @@ export function CmsPanel() {
             <span className="w-2 h-2 rounded-full bg-[#10b981] animate-pulse" />
             <span>Supabase Pooler: aws-1-ap-northeast-1</span>
           </div>
+
+          {userProfile && (
+            <div className="flex items-center gap-2">
+              <div className="text-right hidden sm:block">
+                <div className="text-xs font-semibold text-white">{userProfile.name}</div>
+                <div className="text-[10px] text-[#ebc992]">{userProfile.email}</div>
+              </div>
+              {onLogout && (
+                <button
+                  onClick={onLogout}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-white/10 hover:bg-white/15 text-white border border-white/20 transition"
+                >
+                  Logout
+                </button>
+              )}
+            </div>
+          )}
 
           <a
             href="https://supabase.com/dashboard/project/yvzawbvvkwrmkwtvbhkm/editor"
@@ -2662,6 +2687,69 @@ function UsersTableView({
                           </>
                         ) : (
                           <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                // Extract numeric ID from user.id (e.g., "usr_db_4" -> 4)
+                                const numericId = user.id.toString().replace(/\D/g, '')
+                                if (!numericId) {
+                                  alert('Invalid user ID format.')
+                                  return
+                                }
+
+                                const tempPassword = prompt(`Set temporary password for ${user.name} (min 12 characters):`)
+                                if (!tempPassword || tempPassword.length < 12) {
+                                  alert('Password must be at least 12 characters long.')
+                                  return
+                                }
+                                
+                                try {
+                                  // Get CSRF token first
+                                  console.log('Fetching CSRF token...')
+                                  const csrfRes = await fetch('http://localhost:8000/api/auth/csrf-token', {
+                                    credentials: 'include'
+                                  })
+                                  
+                                  if (!csrfRes.ok) {
+                                    throw new Error(`CSRF fetch failed: ${csrfRes.status}`)
+                                  }
+                                  
+                                  const { csrf_token } = await csrfRes.json()
+                                  console.log('Got CSRF token:', csrf_token?.substring(0, 10) + '...')
+
+                                  // Now make the password reset request
+                                  console.log(`Resetting password for user ID: ${numericId}`)
+                                  const res = await fetch(`http://localhost:8000/api/admin/staff/${numericId}/password`, {
+                                    method: 'PUT',
+                                    headers: { 
+                                      'Content-Type': 'application/json',
+                                      'X-CSRF-Token': csrf_token
+                                    },
+                                    body: JSON.stringify({ temporary_password: tempPassword }),
+                                    credentials: 'include'
+                                  })
+                                  
+                                  console.log('Password reset response status:', res.status)
+                                  
+                                  if (res.ok) {
+                                    alert(`✅ Password reset successful!\n\nShare these credentials with ${user.name}:\n\nEmail: ${user.email}\nTemp Password: ${tempPassword}\n\nThey must change it on first login.`)
+                                  } else {
+                                    const error = await res.json()
+                                    console.error('Password reset error:', error)
+                                    alert(`Failed: ${error.detail || JSON.stringify(error)}`)
+                                  }
+                                } catch (err) {
+                                  console.error('Password reset error (full):', err)
+                                  const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred'
+                                  alert(`Error: ${errorMessage}\n\nCheck browser console (F12) for details.\n\nMake sure:\n1. Backend running on port 8000\n2. You are logged in as Super Admin\n3. CORS is configured`)
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-[#f59e0b] hover:bg-[#d97706] text-white border border-[#f59e0b] text-xs font-bold transition flex items-center gap-1 shadow-2xs"
+                              title="Set temporary password for this user"
+                            >
+                              <KeyRound size={11} />
+                              <span>Reset Password</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => onOpenRoleModal(user, 'scope')}

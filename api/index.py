@@ -48,6 +48,11 @@ async def database_error(request, exc):
     return JSONResponse({'detail':'The operation could not be completed.'},status_code=500)
 
 
+@app.get('/api/health', tags=['System'])
+async def health():
+    return {'status': 'ok'}
+
+
 @app.get('/api/status', tags=['System'])
 async def status(request: Request):
     pool = getattr(request.app.state,'pool',None)

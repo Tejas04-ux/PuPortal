@@ -311,38 +311,46 @@ CREATE TABLE clubs (
   record_id uuid PRIMARY KEY,
   type_id smallint GENERATED ALWAYS AS (7) STORED,
   club_name text,
-  club_type text CHECK (club_type IN ('NSS', 'NCC', 'Red Cross', 'Eco', 'Cultural', 'Technical', 'Other')),
+  club_type text CHECK (club_type IN ('Social', 'Cultural', 'Technical', 'Other')),
   club_description_objectives text,
   affiliated_body text CHECK (affiliated_body IN ('University NSS Cell', 'National Body', 'Other')),
   faculty_coordinator text,
-  student_lead text,
+  student_leader text,
   year_established smallint,
   socially_engaging boolean,
+  social_relevance_activity_and_coordination text,
+  themes jsonb,
   number_of_members integer CHECK (number_of_members >= 0),
   male_members integer CHECK (male_members >= 0),
   female_members integer CHECK (female_members >= 0),
   other_not_disclosed integer CHECK (other_not_disclosed >= 0),
+  outreach_extension_activities jsonb,
   number_of_activities_conducted_in_the_year integer CHECK (number_of_activities_conducted_in_the_year >= 0),
   awards_received_in_the_year integer CHECK (awards_received_in_the_year >= 0),
   total_budget_expenditure_for_the_year numeric(16,2) CHECK (total_budget_expenditure_for_the_year >= 0),
+  sponsored_events jsonb,
   club_email_or_social_media_link text,
   FOREIGN KEY(record_id,type_id) REFERENCES records(id,type_id) ON DELETE CASCADE
 );
 COMMENT ON COLUMN clubs.club_name IS 'Club Name';
-COMMENT ON COLUMN clubs.club_type IS 'Club Type (NSS / NCC / Red Cross / Eco / Cultural / Technical / Other)';
+COMMENT ON COLUMN clubs.club_type IS 'Club Type (Social / Cultural / Technical / Other)';
 COMMENT ON COLUMN clubs.club_description_objectives IS 'Club Description / Objectives';
 COMMENT ON COLUMN clubs.affiliated_body IS 'Affiliated Body (University NSS Cell / National Body / Other)';
 COMMENT ON COLUMN clubs.faculty_coordinator IS 'Faculty Coordinator';
-COMMENT ON COLUMN clubs.student_lead IS 'Student Lead';
+COMMENT ON COLUMN clubs.student_leader IS 'Student Leader';
 COMMENT ON COLUMN clubs.year_established IS 'Year Established';
 COMMENT ON COLUMN clubs.socially_engaging IS 'Socially Engaging (Yes / No)';
+COMMENT ON COLUMN clubs.social_relevance_activity_and_coordination IS 'Social Relevance Activity and Coordination';
+COMMENT ON COLUMN clubs.themes IS 'Themes (Technical / Cultural / Sports / Social)';
 COMMENT ON COLUMN clubs.number_of_members IS 'Number of Members (for the academic year)';
 COMMENT ON COLUMN clubs.male_members IS 'Male Members';
 COMMENT ON COLUMN clubs.female_members IS 'Female Members';
 COMMENT ON COLUMN clubs.other_not_disclosed IS 'Other / Not Disclosed';
+COMMENT ON COLUMN clubs.outreach_extension_activities IS 'Outreach / Extension Activities (Title, Type, Date, Participants, Description)';
 COMMENT ON COLUMN clubs.number_of_activities_conducted_in_the_year IS 'Number of Activities Conducted in the Year';
 COMMENT ON COLUMN clubs.awards_received_in_the_year IS 'Awards Received in the Year (count)';
 COMMENT ON COLUMN clubs.total_budget_expenditure_for_the_year IS 'Total Budget / Expenditure for the Year';
+COMMENT ON COLUMN clubs.sponsored_events IS 'Sponsored Events (Company Name, Amount)';
 COMMENT ON COLUMN clubs.club_email_or_social_media_link IS 'Club Email or Social Media Link';
 INSERT INTO record_types VALUES (8,'Faculty Profile');
 CREATE TABLE faculty_profiles (
@@ -935,8 +943,6 @@ CREATE TABLE events (
   coordinator_convener text,
   collaborating_sponsoring_agencies jsonb,
   linked_mou text,
-  linked_club text,
-  scheme_or_programme_name text,
   start_date date,
   end_date date,
   number_of_days integer CHECK (number_of_days >= 0),
@@ -965,13 +971,12 @@ CREATE TABLE events (
   event_website_or_registration_link text,
   video_or_recording_link text,
   social_media_links text,
-  average_rating numeric(4,2) CHECK (average_rating >= 0),
   CHECK(end_date >= start_date),
   FOREIGN KEY(record_id,type_id) REFERENCES records(id,type_id) ON DELETE CASCADE
 );
 COMMENT ON COLUMN events.event_title IS 'Event Title';
 COMMENT ON COLUMN events.type IS 'Type (Workshop / Seminar / Orientation / FDP / STTP / Concert / Exhibition / Competition / Outreach / Guest Lecture / Other)';
-COMMENT ON COLUMN events.themes IS 'Themes (IPR / Research Methodology / Entrepreneurship / Skill Development / Cultural / Sports / Social / Other)';
+COMMENT ON COLUMN events.themes IS 'Themes (IPR / Entrepreneurship / Skill Development / Cultural / Sports / Social / Other)';
 COMMENT ON COLUMN events.event IS 'Event (Team / Individual)';
 COMMENT ON COLUMN events.parent_event IS 'Parent Event (for fests)';
 COMMENT ON COLUMN events.objective_of_the_event IS 'Objective of the Event';
@@ -980,8 +985,6 @@ COMMENT ON COLUMN events.organising_club_committee IS 'Organising Club / Committ
 COMMENT ON COLUMN events.coordinator_convener IS 'Coordinator / Convener (faculty)';
 COMMENT ON COLUMN events.collaborating_sponsoring_agencies IS 'Collaborating / Sponsoring Agencies (Name, Role, Amount)';
 COMMENT ON COLUMN events.linked_mou IS 'Linked MoU';
-COMMENT ON COLUMN events.linked_club IS 'Linked Club';
-COMMENT ON COLUMN events.scheme_or_programme_name IS 'Scheme or Programme Name (for example AICTE VAANI, NSS)';
 COMMENT ON COLUMN events.start_date IS 'Start Date';
 COMMENT ON COLUMN events.end_date IS 'End Date';
 COMMENT ON COLUMN events.number_of_days IS 'Number of Days';
@@ -993,7 +996,7 @@ COMMENT ON COLUMN events.external_event IS 'External Event (Yes / No)';
 COMMENT ON COLUMN events.language_of_delivery IS 'Language of Delivery';
 COMMENT ON COLUMN events.target_audience IS 'Target Audience (Students / Faculty / Public / Industry)';
 COMMENT ON COLUMN events.speakers_performers IS 'Speakers / Performers (Name, Designation, Organisation)';
-COMMENT ON COLUMN events.number_of_resource_persons IS 'Number of Resource Persons';
+COMMENT ON COLUMN events.number_of_resource_persons IS 'Number of Resource Persons (Speaker/Organiser)';
 COMMENT ON COLUMN events.participants_count IS 'Participants Count';
 COMMENT ON COLUMN events.students_participated_count IS 'Students Participated Count';
 COMMENT ON COLUMN events.faculty_participated_count IS 'Faculty Participated Count';
@@ -1005,12 +1008,11 @@ COMMENT ON COLUMN events.total_revenue IS 'Total Revenue';
 COMMENT ON COLUMN events.sponsorship_amount_received IS 'Sponsorship Amount Received';
 COMMENT ON COLUMN events.ticket_revenue IS 'Ticket Revenue';
 COMMENT ON COLUMN events.outcome IS 'Outcome';
-COMMENT ON COLUMN events.feedback_collected IS 'Feedback Collected (Yes / No), with Average Rating';
+COMMENT ON COLUMN events.feedback_collected IS 'Feedback Collected (Yes / No)';
 COMMENT ON COLUMN events.certificates_issued IS 'Certificates Issued (Yes / No)';
 COMMENT ON COLUMN events.event_website_or_registration_link IS 'Event Website or Registration Link';
 COMMENT ON COLUMN events.video_or_recording_link IS 'Video or Recording Link';
 COMMENT ON COLUMN events.social_media_links IS 'Social Media Links';
-COMMENT ON COLUMN events.average_rating IS 'Average Rating';
 INSERT INTO record_types VALUES (18,'MoUs');
 CREATE TABLE mous (
   record_id uuid PRIMARY KEY,

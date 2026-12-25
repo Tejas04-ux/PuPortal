@@ -8,6 +8,7 @@ def literal(s): return "'" + s.replace("'", "''") + "'"
 def ident(s): return re.sub(r'[^a-z0-9]+','_',s.lower()).strip('_')[:60]
 sql = [(root/'database/core.sql').read_text()]
 fields_by_type = {
+    (7, 'themes'): ('jsonb', []),
     (8, 'name'): ('jsonb', []),
     (15, 'published_unpublished'): ('text', ['Published', 'Unpublished']),
     (17, 'themes'): ('jsonb', []),
@@ -15,15 +16,13 @@ fields_by_type = {
     (19, 'ict_features'): ('jsonb', []),
     (19, 'available'): ('text', ['Yes', 'No', 'NA']),
 }
-structured = {'Founders','Seed / Angel Funding','Instalments','Previous Experience','PhD Guidance','Outcomes (Measure, Value)','Members','Meetings','Actions Taken','Authors (in order','Collaborating / Sponsoring Agencies','Speakers / Performers','Yearly Activities','Major Equipment','Sanctioned Posts','Gender-wise Count','Total Experience','Signatory from','Faculty Involved','Inventors (','Registration Numbers'}
+structured = {'Founders','Seed / Angel Funding','Instalments','Previous Experience','PhD Guidance','Outcomes (Measure, Value)','Members','Meetings','Actions Taken','Authors (in order','Collaborating / Sponsoring Agencies','Speakers / Performers','Yearly Activities','Major Equipment','Sanctioned Posts','Gender-wise Count','Total Experience','Signatory from','Faculty Involved','Inventors (','Registration Numbers','Outreach / Extension Activities','Sponsored Events'}
 for rec,table in zip(records,names):
     rec['name']=re.sub(r'(?<=\w)- (?=\w)','-',rec['name'])
     rec['table']=table
     rec['columns']=[]
     n=rec['id']; sql.append(f"INSERT INTO record_types VALUES ({n},{literal(rec['name'])});")
     columns=['record_id uuid PRIMARY KEY',f'type_id smallint GENERATED ALWAYS AS ({n}) STORED']
-    if n == 17 and rec['fields'][-1] == 'Average Rating':
-        rec['fields'].pop()
     for i,raw in enumerate(rec['fields']):
         label=re.sub(r'(?<=\w)- (?=\w)','-',raw); rec['fields'][i]=label
         name=ident(label.split(' (')[0]); typ='text'; suffix=''; choices=[]
@@ -46,12 +45,6 @@ for rec,table in zip(records,names):
             suffix += " CHECK (cardinality(regexp_split_to_array(trim(description), '\\s+')) <= 100)"
         columns.append(f'{name} {typ}{suffix}')
         rec['columns'].append({'key':name,'type':typ,'options':choices,'restricted':'restricted' in label.lower() or (n==16 and name=='founders')})
-    if n == 17:
-        if rec['fields'][-1] != 'Average Rating':
-            rec['fields'].append('Average Rating')
-        if not any(c['key'] == 'average_rating' for c in rec['columns']):
-            rec['columns'].append({'key':'average_rating','type':'numeric(4,2)','options':[],'restricted':False})
-            columns.append('average_rating numeric(4,2) CHECK (average_rating >= 0)')
     keys=[c['key'] for c in rec['columns']]; assert len(keys)==len(set(keys)),table
     if 'start_date' in keys and 'end_date' in keys:columns.append('CHECK(end_date >= start_date)')
     columns.append('FOREIGN KEY(record_id,type_id) REFERENCES records(id,type_id) ON DELETE CASCADE')
